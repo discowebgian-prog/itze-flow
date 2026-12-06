@@ -11,6 +11,7 @@ var addDays = (d, n) => {
   r.setDate(r.getDate() + n);
   return r;
 };
+var diffDays = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
 var parseD = (s) => {
   const [y, m, d] = s.split("-");
   return new Date(y, m - 1, d);
@@ -18,6 +19,15 @@ var parseD = (s) => {
 var currency = (n) => "$ " + Number(n).toLocaleString("es-MX");
 
 // src/lib/constants.ts
+var ROOMS = [
+  { id: "P1", name: "P1", maxGuests: 5 },
+  { id: "P2", name: "P2", maxGuests: 5 },
+  { id: "P3", name: "P3", maxGuests: 5 },
+  // 2 matrimoniales + 1 individual (pasa a 6 con 3 matrimoniales)
+  { id: "P4", name: "P4", maxGuests: 3 },
+  { id: "P5", name: "P5", maxGuests: 5 },
+  { id: "P6", name: "P6", maxGuests: 2 }
+];
 var INIT_RES = [
   {
     id: "r1",
@@ -160,8 +170,42 @@ function daySummary(reservations, now = nowMerida()) {
   }
   return lines;
 }
+
+// src/lib/rates.ts
+var ROOM_TYPES = [
+  { id: "privada", label: "Habitaciones 1, 2, 3 y 5", rooms: ["P1", "P2", "P3", "P5"], extra: true },
+  { id: "king", label: "Habitaci\xF3n 4", rooms: ["P4"], extra: true },
+  { id: "matrimonial", label: "Habitaci\xF3n 6", rooms: ["P6"], extra: false }
+];
+var roomTypeOf = (roomId) => ROOM_TYPES.find((t) => t.rooms.includes(roomId)) || null;
+var isFindeDow = (d) => d === 0 || d >= 4;
+var isNormal = (p) => !p.desde && !p.hasta;
+var periodNights = (p) => isNormal(p) ? Infinity : diffDays(p.desde, p.hasta) + 1;
+function periodFor(dateStr, periods = []) {
+  const cands = periods.filter((p) => !isNormal(p) && p.desde <= dateStr && dateStr <= p.hasta);
+  if (cands.length) {
+    return [...cands].sort(
+      (a, b) => periodNights(a) - periodNights(b) || String(b.creado_en || "").localeCompare(String(a.creado_en || ""))
+    )[0];
+  }
+  return periods.find(isNormal) || null;
+}
+function nightPrice(dateStr, typeId, periods = []) {
+  const period = periodFor(dateStr, periods);
+  const finde = isFindeDow(parseD(dateStr).getDay());
+  const p = (period?.precios || {})[typeId] || {};
+  return {
+    period,
+    finde,
+    price: Number(finde ? p.finde : p.entre) || 0,
+    extra: Number(p.extra) || 0
+  };
+}
 export {
+  ROOMS,
   daySummary,
   greeting,
-  nowMerida
+  nightPrice,
+  nowMerida,
+  roomTypeOf
 };

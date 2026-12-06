@@ -8,6 +8,8 @@
 //   POST /api/push → manda el aviso
 //   POST /api/push con encabezado x-flow-clave → "Buen día" de las 8:00 (lo dispara Supabase, ver
 //        supabase/buen_dia.sql): a cada celular, su nombre y el día en palabras de Inicio.
+//   POST /api/push con x-flow-clave y { tipo: 'libres' } → habitaciones libres esta noche con el precio de hoy,
+//        a las 9, 13 y 17 h, solo a los dueños (supabase/libres.sql).
 //   POST /api/push con x-flow-clave y { tipo: 'equipo' } → aviso de Equipo (lo disparan las tablas
 //        equipo_*, ver supabase/equipo_avisos.sql): a los dueños o al equipo, como Itzé Limpieza.
 // Cada aparato tiene su rol (push_subs.rol): los avisos de reservas y el Buen día van solo a los dueños.
@@ -18,7 +20,7 @@
 // - Las suscripciones vencidas (el celular las borró) se eliminan solas.
 import webpush from 'web-push';
 import crypto from 'node:crypto';
-import { daySummary, greeting, nowMerida } from './_voz.mjs';
+import { daySummary, greeting, nowMerida, nightPrice, roomTypeOf, ROOMS } from './_voz.mjs';
 
 export function vapidKeys() {
   if (process.env.VAPID_PRIVATE_KEY && process.env.VITE_VAPID_PUBLIC_KEY) {
@@ -52,6 +54,7 @@ export default async function handler(req, res) {
 
   if (req.headers['x-flow-clave']) {
     if ((req.body || {}).tipo === 'equipo') return equipoAviso(req, res, { url, anonKey, keys });
+    if ((req.body || {}).tipo === 'libres') return libresAviso(req, res, { url, anonKey, keys });
     return buenDia(req, res, { url, anonKey, keys });
   }
 
@@ -296,4 +299,72 @@ async function equipoAviso(req, res, { url, anonKey, keys }) {
   );
   if (gone.length) await subsConRol(url, anonKey, clave, gone);
   return res.status(200).json({ sent, removed: gone.length, target: msg.target });
+}
+
+// ── Habitaciones libres esta noche (9:00, 13:00 y 17:00; pedido de Gian) ────────────────────
+// Libre = ninguna reserva (no cancelada ni eliminada) ocupa la noche de hoy (misma regla que el calendario).
+const yJoin = (a) => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]);
+const pesos = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-MX');
+
+// reservas: filas de la base · tarifas: filas de la tabla tarifas · hoy: 'YYYY-MM-DD' de Progreso
+export function libresTexto(reservas = [], tarifas = [], hoy) {
+  const vivas = reservas.filter((r) => !['cancelada', 'eliminada'].includes(r.estado));
+  const ocupa = (room, r) => String(r.habitacion) === room && String(r.fecha_ingreso).slice(0, 10) <= hoy && String(r.fecha_salida).slice(0, 10) > hoy;
+  const libres = ROOMS.filter((room) => !vivas.some((r) => ocupa(room.id, r)));
+  if (!libres.length) return { title: 'Hostel completo esta noche', body: 'Todas las habitaciones están ocupadas.' };
+  const cap = libres.reduce((t, r) => t + (r.maxGuests || 0), 0);
+  const nombres = libres.map((r) => r.name);
+  const title = libres.length === ROOMS.length ? 'Esta noche · todo libre' : `Esta noche · ${libres.length === 1 ? 'libre' : 'libres'}: ${yJoin(nombres)}`;
+  // Precio de hoy por tipo, con las habitaciones libres de cada uno ("P2 y P5 $1,100 · P6 $790")
+  const grupos = [];
+  let periodo = '';
+  for (const room of libres) {
+    const tipo = roomTypeOf(room.id);
+    const np = tipo ? nightPrice(hoy, tipo.id, tarifas) : null;
+    if (np && np.period && np.period.desde) periodo = np.period.nombre || '';
+    const precio = np && np.price ? pesos(np.price) : 'sin precio';
+    const g = grupos.find((x) => x.precio === precio);
+    if (g) g.rooms.push(room.name); else grupos.push({ precio, rooms: [room.name] });
+  }
+  const lineas = [`Lugar para ${cap} ${cap === 1 ? 'persona' : 'personas'}.`];
+  lineas.push('Precio de hoy' + (periodo ? ` (${periodo})` : '') + ': ' + grupos.map((g) => `${yJoin(g.rooms)} ${g.precio}`).join(' · '));
+  // Alguien sale hoy con late check-out: esa habitación queda libre recién a esa hora
+  const late = libres
+    .map((room) => vivas.find((r) => String(r.habitacion) === room.id && String(r.fecha_salida).slice(0, 10) === hoy && r.late_checkout_hora))
+    .filter(Boolean)
+    .map((r) => `${r.habitacion} libre desde las ${String(r.late_checkout_hora).slice(0, 5)}`);
+  if (late.length) lineas.push(late.join(' · '));
+  return { title, body: lineas.join('\n') };
+}
+
+async function libresAviso(req, res, { url, anonKey, keys }) {
+  const clave = String(req.headers['x-flow-clave']);
+  const r = await fetch(`${url}/rest/v1/rpc/flow_libres`, {
+    method: 'POST',
+    headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_clave: clave }),
+  }).catch(() => null);
+  if (!r || !r.ok) return res.status(502).json({ error: 'No se pudo leer la disponibilidad (¿falta correr supabase/libres.sql?).' });
+  const data = await r.json();
+  if (!data) return res.status(401).json({ error: 'Clave no válida.' });
+  const subs = ((await subsConRol(url, anonKey, clave)) || []).filter((s) => (s.rol || 'dueno') !== 'equipo');
+  const msg = libresTexto(data.reservas || [], data.tarifas || [], data.hoy || hoyMx());
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://itze-flow.vercel.app', keys.pub, keys.priv);
+  // tag fijo: el de las 13:00 reemplaza al de las 9:00 (y avisa igual)
+  const payload = JSON.stringify({ title: msg.title, body: msg.body.slice(0, 300), url: '/', tag: 'itze-flow-libres' });
+  let sent = 0;
+  const gone = [];
+  await Promise.all(
+    subs.map(async (s) => {
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3 * 3600 });
+        sent++;
+      } catch (e) {
+        if (e && (e.statusCode === 404 || e.statusCode === 410)) gone.push(s.endpoint);
+        else console.error('Aviso de libres no enviado', e && e.statusCode);
+      }
+    })
+  );
+  if (gone.length) await subsConRol(url, anonKey, clave, gone);
+  return res.status(200).json({ sent, title: msg.title });
 }
