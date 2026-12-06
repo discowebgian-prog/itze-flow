@@ -14,7 +14,7 @@ import { LATE_COLORS } from '../ui/LateBadge';
 import { LatePicker } from './LatePicker';
 import { lateHour, lateCostOf, findConflicts, calcStayTotal, isFreeStay } from '../../lib/reservations';
 import { freeStayText } from '../../lib/voice';
-import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf } from '../../lib/groups';
+import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf, splitPaid } from '../../lib/groups';
 import { GROUP_COLORS } from '../ui/GroupBadge';
 import { quoteRoom, pricingMatches } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
@@ -177,18 +177,40 @@ export function ResDrawer({
   const [payMethod, setPayMethod] = useState('efectivo');
   const [paySaving, setPaySaving] = useState(false);
   useEffect(() => setPayMode(null), [res?.id]);
+  // Totales del grupo (para "Hasta 50%" / "Total" del grupo)
+  const groupTotal = members.reduce((s, m) => s + (Number(m.totalAmount) || 0), 0);
+  const groupPaid = members.reduce((s, m) => s + (Number(m.paid) || 0), 0);
+  // Reparte lo que se cobra ahora entre las habitaciones que deben, según el saldo de cada una
+  // (la del titular primero: ahí va el redondeo). Ninguna queda pagando más que su total.
+  const groupPagos = (target, method) => {
+    const owing = [...members]
+      .sort((a, b) => (b.grupoTitular ? 1 : 0) - (a.grupoTitular ? 1 : 0))
+      .filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
+    let left = Math.max(0, Math.min(target - groupPaid, groupSaldo));
+    if (!owing.length || left <= 0) return [];
+    const debts = owing.map((m) => (Number(m.totalAmount) || 0) - (Number(m.paid) || 0));
+    const parts = splitPaid(left, debts).map((x, i) => Math.min(x, debts[i]));
+    // Si el redondeo dejó algo sin ubicar, va a la siguiente que todavía deba
+    let rest = left - parts.reduce((a, b) => a + b, 0);
+    for (let i = 0; rest > 0 && i < parts.length; i++) {
+      const add = Math.min(rest, debts[i] - parts[i]);
+      parts[i] += add;
+      rest -= add;
+    }
+    return owing
+      .map((m, i) => ({ id: m.id, room: m.room, add: parts[i], paid: (Number(m.paid) || 0) + parts[i], paymentMethod: method }))
+      .filter((x) => x.add > 0);
+  };
   const openPay = (mode) => {
     setPayMode(mode);
-    setPayTarget(Number(res.totalAmount) || 0);
+    setPayTarget(mode === 'group' ? groupTotal : Number(res.totalAmount) || 0);
     setPayMethod(res.paymentMethod && res.paymentMethod !== 'vcc' ? res.paymentMethod : 'efectivo');
   };
   const savePay = async () => {
     if (!onPay || paySaving) return;
     const pagos =
       payMode === 'group'
-        ? members
-            .filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0))
-            .map((m) => ({ id: m.id, paid: Number(m.totalAmount) || 0, paymentMethod: payMethod }))
+        ? groupPagos(payTarget, payMethod).map(({ id, paid, paymentMethod }) => ({ id, paid, paymentMethod }))
         : [{ id: res.id, paid: payTarget, paymentMethod: payMethod }];
     if (!pagos.length) return setPayMode(null);
     setPaySaving(true);
@@ -1138,20 +1160,22 @@ export function ResDrawer({
             const half = Math.round(total / 2);
             const isGroupPay = payMode === 'group';
             const owing = members.filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
-            const cobra = isGroupPay ? groupSaldo : Math.max(0, payTarget - paid);
+            const gHalf = Math.round(groupTotal / 2);
+            const gPlan = isGroupPay ? groupPagos(payTarget, payMethod) : [];
+            const cobra = isGroupPay ? gPlan.reduce((s, x) => s + x.add, 0) : Math.max(0, payTarget - paid);
+            const quick = isGroupPay
+              ? [...(groupPaid < gHalf ? [{ k: 'Hasta 50%', v: gHalf }] : []), { k: 'Total', v: groupTotal }]
+              : [...(paid < half ? [{ k: 'Hasta 50%', v: half }] : []), { k: 'Total', v: total }];
             return (
               <div style={{ background: 'var(--c-F0FDF4)', border: '1.5px solid var(--c-A7F3D0)', borderRadius: 16, padding: 12, marginBottom: 10 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>
                   {isGroupPay
-                    ? `Cobrar saldo del grupo (${owing.map((m) => m.room).join(', ')})`
+                    ? `Cobrar al grupo (${owing.map((m) => m.room).join(', ')})`
                     : `Cobrar ${res.room}`}
                 </div>
-                {!isGroupPay && (
+                {(
                   <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                    {[
-                      ...(paid < half ? [{ k: 'Hasta 50%', v: half }] : []),
-                      { k: 'Total', v: total },
-                    ].map((q) => (
+                    {quick.map((q) => (
                       <button
                         key={q.k}
                         type="button"
@@ -1169,6 +1193,11 @@ export function ResDrawer({
                         {q.k}
                       </button>
                     ))}
+                  </div>
+                )}
+                {isGroupPay && gPlan.length > 0 && (
+                  <div style={{ fontSize: 11.5, color: 'var(--c-065F46)', marginBottom: 8, lineHeight: 1.45 }}>
+                    {gPlan.map((x) => `${x.room} ${currency(x.add)}`).join(' · ')}
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
@@ -1240,7 +1269,7 @@ export function ResDrawer({
                   onClick={() => openPay('group')}
                   style={{ ...mainBtn, minHeight: 34, padding: '4px 14px', fontSize: 12, background: GROUP_COLORS.solid, color: '#fff', whiteSpace: 'nowrap' }}
                 >
-                  <Icon name="link" size={16} />Cobrar saldo del grupo
+                  <Icon name="link" size={16} />Cobrar al grupo
                 </button>
               )}
             </div>
