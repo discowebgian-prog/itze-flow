@@ -386,7 +386,7 @@ export default function AppMejorada() {
   const prevTabRef = useRef(tab);
   const tabDirRef = useRef(0);
   // Movimientos de Mary con reservas (paso 9): solo dueños; lista para marcar "Visto" en Inicio y en Equipo
-  const movs = useMovimientos(!!user && esDueno(user));
+  const movs = useMovimientos(!!user && esDueno(user), tab === 'equipo');
 
   if (!user) return <Login onLogin={setUser} />;
   // Equipo (y staff, sin uso todavía): no ve nada del resto de Flow.
@@ -417,8 +417,9 @@ export default function AppMejorada() {
   };
   const dupCount = isAdmin ? dupPairs.length : 0;
   // Numeritos rojos del menú: Huéspedes = posibles duplicados; Equipo = movimientos de Mary sin ver
-  const navDots = { huespedes: dupCount, equipo: movs.pendientes.length };
-  const navDotTitle = { huespedes: 'Posibles huéspedes duplicados para revisar', equipo: 'Movimientos de Mary para marcar como vistos' };
+  // + otros avisos de Mary (notas, insumos, habitación lista…) que llegaron desde la última vez que entraron
+  const navDots = { huespedes: dupCount, equipo: movs.pendientes.length + movs.otros };
+  const navDotTitle = { huespedes: 'Posibles huéspedes duplicados para revisar', equipo: 'Novedades de Mary' };
   // Tocar un movimiento de Mary abre el panel de esa reserva
   const openMov = (m) => {
     const r = res.find((x) => String(x.id) === String(m.reserva_id));

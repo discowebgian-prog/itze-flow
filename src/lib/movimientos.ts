@@ -57,19 +57,30 @@ export function cuando(iso) {
 }
 export const visoTexto = (m) => (m.visto ? `Visto${m.visto_por_nombre ? ' por ' + m.visto_por_nombre : ''}${m.visto_en ? ' · ' + hora(m.visto_en) : ''}` : '');
 
-// Numerito del ícono de la app (dueños) = movimientos sin ver. El service worker suma 1 con cada aviso
-// de un movimiento mientras la app está cerrada; al abrirla se pone el número exacto.
+// Numerito del ícono de la app (dueños) = movimientos sin ver + otros avisos de Mary (notas, insumos,
+// habitación lista, tareas, su día) que llegaron desde la última vez que entraron a Equipo.
+// El service worker suma 1 con cada aviso ('/__mov' o '/__eq' en la caché); al abrir Flow se pone
+// el número exacto de movimientos, y '/__eq' vuelve a 0 al entrar a la pestaña Equipo.
 const BADGE_CACHE = 'itze-badge';
-export async function setIconBadge(n) {
+async function leerNum(k) {
+  try { if (!window.caches) return 0; const r = await (await caches.open(BADGE_CACHE)).match(k); return parseInt(r ? await r.text() : '0', 10) || 0; } catch (_) { return 0; }
+}
+async function ponerNum(k, n) {
+  try { if (window.caches) await (await caches.open(BADGE_CACHE)).put(k, new Response(String(n || 0))); } catch (_) {}
+}
+export async function setIconBadge(nMov, nEq = null) {
+  await ponerNum('/__mov', nMov);
+  if (nEq !== null) await ponerNum('/__eq', nEq);
+  const n = (nMov || 0) + (nEq !== null ? nEq : await leerNum('/__eq'));
   try {
     if (n > 0) { if (navigator.setAppBadge) await navigator.setAppBadge(n); }
     else if (navigator.clearAppBadge) await navigator.clearAppBadge();
   } catch (_) {}
-  try { if (window.caches) await (await caches.open(BADGE_CACHE)).put('/__mov', new Response(String(n || 0))); } catch (_) {}
 }
 
 // Trae y escucha los movimientos. activo = solo dueños (el equipo no puede leer la tabla).
-export function useMovimientos(activo) {
+// enEquipo = la pestaña Equipo está abierta (ahí se ven los otros avisos de Mary y su cuenta vuelve a 0).
+export function useMovimientos(activo, enEquipo = false) {
   const [movs, setMovs] = useState([]);
   const [cargado, setCargado] = useState(false); // el número del ícono se toca recién con datos reales
   const tRef = useRef(null);
@@ -100,8 +111,23 @@ export function useMovimientos(activo) {
     return () => { supabase.removeChannel(ch); document.removeEventListener('visibilitychange', vis); clearInterval(iv); clearTimeout(tRef.current); };
   }, [activo, load, refresh]);
 
+  // Otros avisos de Mary sin ver (los cuenta el service worker; ver arriba)
+  const [eq, setEq] = useState(0);
+  useEffect(() => {
+    if (!activo) { setEq(0); return; }
+    const leer = () => { if (!document.hidden) leerNum('/__eq').then(setEq); };
+    leer();
+    const sw = navigator.serviceWorker;
+    const msg = (e) => { if (e.data && e.data.tipo === 'badge') leer(); };
+    if (sw) sw.addEventListener('message', msg);
+    document.addEventListener('visibilitychange', leer);
+    return () => { if (sw) sw.removeEventListener('message', msg); document.removeEventListener('visibilitychange', leer); };
+  }, [activo]);
+  const eqVisto = activo && enEquipo;
+  useEffect(() => { if (eqVisto && eq > 0) setEq(0); }, [eqVisto, eq]);
+
   const pendientes = movs.filter((m) => !m.visto);
-  useEffect(() => { if (activo && cargado) setIconBadge(pendientes.length); }, [activo, cargado, pendientes.length]);
+  useEffect(() => { if (activo && cargado) setIconBadge(pendientes.length, eqVisto ? 0 : eq); }, [activo, cargado, pendientes.length, eq, eqVisto]);
 
   // Marcar como visto (uno o varios). Se ve al instante; si falla, vuelve atrás y avisa.
   const marcarVisto = useCallback(async (ids, quien) => {
@@ -112,5 +138,5 @@ export function useMovimientos(activo) {
     if (error) { notifyError(error, 'marcar como visto'); load(); }
   }, [load]);
 
-  return { movs, pendientes, marcarVisto };
+  return { movs, pendientes, marcarVisto, otros: eqVisto ? 0 : eq };
 }

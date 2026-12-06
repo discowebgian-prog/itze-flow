@@ -20,15 +20,21 @@ self.addEventListener('push', (e) => {
       requireInteraction: !!d.sticky,
       vibrate: d.vib || d.badge ? [200, 100, 200, 100, 200] : [120, 60, 120],
     });
-    // Dueños: movimientos de Mary sin ver. Suma 1 al número que dejó la app (caché 'itze-badge');
-    // al abrir Flow se pone el número exacto (src/lib/movimientos.ts, setIconBadge)
-    if (d.badge === 'mov') {
+    // Dueños: numerito del ícono = movimientos de Mary con reservas sin "Visto" ('mov') + otros avisos de Mary
+    // que todavía no vieron en la pestaña Equipo ('eq': notas, insumos, habitación lista, tareas, su día).
+    // Suma 1 al número que dejó la app (caché 'itze-badge'); al abrir Flow se pone el número exacto
+    // (src/lib/movimientos.ts, setIconBadge) y 'eq' vuelve a 0 al entrar a Equipo.
+    if (d.badge === 'mov' || d.badge === 'eq') {
       try {
         const c = await caches.open('itze-badge');
-        const r = await c.match('/__mov');
-        const n = (parseInt(r ? await r.text() : '0', 10) || 0) + 1;
-        await c.put('/__mov', new Response(String(n)));
+        const leer = async (k) => { const r = await c.match(k); return parseInt(r ? await r.text() : '0', 10) || 0; };
+        const k = d.badge === 'mov' ? '/__mov' : '/__eq';
+        await c.put(k, new Response(String((await leer(k)) + 1)));
+        const n = (await leer('/__mov')) + (await leer('/__eq'));
         if (self.navigator.setAppBadge) await self.navigator.setAppBadge(n);
+        // Si Flow está abierto, que actualice el puntito de Equipo
+        const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        list.forEach((w) => w.postMessage({ tipo: 'badge' }));
       } catch (_) {}
     } else if (d.badge) {
       // Mary: numerito en el ícono con los avisos sin ver (como Limpieza; se borra al abrir)
