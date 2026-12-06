@@ -25,6 +25,7 @@ import {
   bookerOf,
   hasOwnContact,
   changedFields,
+  PAY_FIELDS,
   sameName,
   splitPaid,
   newGroupId,
@@ -594,17 +595,20 @@ export function ResForm({
       const shared = changedFields(f, initial, SHARED_FIELDS);
       const person = isTitRoom ? changedFields(f, initial, PERSON_FIELDS) : [];
       const followers = members.filter((m) => m.id !== initial.id && !hasOwnContact(m, members));
-      if (shared.length || (person.length && followers.length)) {
-        setScopeAsk({ shared, person: followers.length ? person : [], followers });
+      // El pago siempre pregunta: a veces una sola persona paga por todo el grupo (pedido de Gian)
+      const pay = changedFields(f, initial, PAY_FIELDS).length > 0;
+      if (shared.length || pay || (person.length && followers.length)) {
+        setScopeAsk({ shared, person: followers.length ? person : [], followers, pay });
         return;
       }
     }
     proceed(f);
   };
 
-  // "Todo el grupo": copia los cambios a las otras habitaciones
-  const applyToGroup = () => {
-    const { shared, person, followers } = scopeAsk;
+  // "Todo el grupo": arma cómo quedan esta habitación y las otras con los cambios
+  // (también lo usa la ventana para mostrar cuánto queda pagado en cada habitación)
+  const groupPlan = (scope) => {
+    const { shared, person, followers, pay } = scope;
     const datesChanged = shared.includes('checkIn') || shared.includes('checkOut');
     // Si se corrigen los datos del titular para todo el grupo, también se actualiza "quien reservó"
     const newBooker = person.length ? bookerOf(f) : null;
@@ -620,17 +624,40 @@ export function ResForm({
         if (datesChanged && requoted && requoted[m.id]) n.pricing = requoted[m.id];
         if (datesChanged) n.totalAmount = calcStayTotal(n.pricing, diffDays(n.checkIn, n.checkOut), lateCostOf(m));
         return n;
-      })
-      .filter((n) => {
-        const m = members.find((x) => x.id === n.id);
-        return (
-          changedFields(n, m, [...SHARED_FIELDS, ...PERSON_FIELDS, 'totalAmount']).length > 0 ||
-          !!newBooker ||
-          n.pricing !== m.pricing
-        );
       });
+    let self = newBooker ? { ...f, grupoReservante: newBooker } : f;
+    // Pago para todo el grupo: cada habitación queda con la misma parte de su total que esta
+    // (50% → 50% de cada una; Total → total de cada una). Si en esta se cargó más que su total,
+    // es un pago por todo el grupo y se reparte según lo que cuesta cada habitación.
+    if (pay) {
+      const tot = Number(f.totalAmount) || 0;
+      const paid = Math.max(0, Number(f.paid) || 0);
+      const all = [self, ...also];
+      const totals = all.map((r) => Number(r.totalAmount) || 0);
+      const paids =
+        paid > tot
+          ? splitPaid(paid, totals)
+          : totals.map((t, i) => (i === 0 ? paid : tot > 0 ? Math.min(t, Math.round((t * paid) / tot)) : 0));
+      self = { ...self, paid: paids[0] };
+      also.forEach((n, i) => {
+        n.paid = paids[i + 1];
+        n.paymentMethod = f.paymentMethod;
+      });
+    }
+    return { self, also, newBooker };
+  };
+  const applyToGroup = () => {
+    const { self, also, newBooker } = groupPlan(scopeAsk);
+    const changed = also.filter((n) => {
+      const m = members.find((x) => x.id === n.id);
+      return (
+        changedFields(n, m, [...SHARED_FIELDS, ...PERSON_FIELDS, ...PAY_FIELDS, 'totalAmount']).length > 0 ||
+        !!newBooker ||
+        n.pricing !== m.pricing
+      );
+    });
     setScopeAsk(null);
-    proceed(newBooker ? { ...f, grupoReservante: newBooker } : f, also.length ? { also } : undefined);
+    proceed(self, changed.length ? { also: changed } : undefined);
   };
 
   // ── CONTAME LA RESERVA (texto libre → formulario; solo reservas nuevas) ──
@@ -2731,6 +2758,12 @@ export function ResForm({
       <AnimatePresence>{scopeAsk && (() => {
         const others = members.filter((m) => m.id !== initial.id);
         const labels = [...new Set(scopeAsk.shared.map((k) => SHARED_LABELS[k]))];
+        if (scopeAsk.pay) labels.push('el pago');
+        // Cómo queda pagado cada habitación si va para todo el grupo
+        const plan = scopeAsk.pay ? groupPlan(scopeAsk) : null;
+        const payRows = plan ? [plan.self, ...plan.also] : [];
+        const payTot = payRows.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0);
+        const payPaid = payRows.reduce((s, r) => s + (Number(r.paid) || 0), 0);
         const datesChanged = scopeAsk.shared.includes('checkIn') || scopeAsk.shared.includes('checkOut');
         // Si las fechas pasan a todo el grupo, ¿alguna otra habitación queda empalmada?
         const otherConf = datesChanged
@@ -2779,6 +2812,25 @@ export function ResForm({
                     </>
                   )}
                 </p>
+                {plan && (
+                  <div style={{ fontSize: 12.5, color: 'var(--ink-2)', background: 'var(--inset)', borderRadius: 12, padding: '10px 12px', marginBottom: 12, lineHeight: 1.5 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 4 }}>Para todo el grupo quedaría pagado:</div>
+                    {payRows.map((r) => (
+                      <div key={r.id || r.room} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <span>{r.room}</span>
+                        <span>
+                          <b>{currency(Number(r.paid) || 0)}</b> de {currency(Number(r.totalAmount) || 0)}
+                        </span>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: '.5px solid var(--line)', marginTop: 4, paddingTop: 4, fontWeight: 700 }}>
+                      <span>Grupo</span>
+                      <span>
+                        {currency(payPaid)} de {currency(payTot)}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 {datesChanged && (
                   <p style={{ fontSize: 11.5, color: 'var(--mut)', margin: '0 0 12px' }}>
                     Con las fechas nuevas, cada habitación recalcula su total con su tarifa
