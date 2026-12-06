@@ -194,6 +194,11 @@ export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
     if (r.tipo === 'mensaje' && !deEquipo && r.hecha && !o?.hecha) {
       return { target: 'dueno', title: `${r.hecha_por_nombre || 'Mary'} vio tu mensaje`, body: r.texto };
     }
+    // Tarea de hoy que marcó el equipo (las rutinas no: esas se resumen al finalizar el día)
+    const porDuenos = ['Gian', 'Marce', 'Dueños', 'Gian y Marce'].includes(r.hecha_por_nombre);
+    if (r.tipo === 'hoy' && r.hecha && !o?.hecha && !porDuenos) {
+      return { target: 'dueno', title: `${r.hecha_por_nombre || 'Mary'} terminó una tarea ✓`, body: r.texto + lugar };
+    }
     return null;
   }
   if (table === 'equipo_insumos') {
@@ -268,9 +273,13 @@ async function equipoAviso(req, res, { url, anonKey, keys }) {
   const to = subs.filter((s) => (s.rol || 'dueno') === msg.target);
   webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://itze-flow.vercel.app', keys.pub, keys.priv);
   // Cada aviso por separado (tag único) y queda hasta que se toca, como en Limpieza
-  // Numerito del ícono: a Mary, todos sus avisos (se borra al abrir); a los dueños, solo los movimientos de Mary
+  // Numerito del ícono: a Mary, todos sus avisos (se borra al abrir); a los dueños, los movimientos de Mary
   // con reservas ('mov': suma 1 y al abrir Flow queda en los que faltan marcar "Visto")
-  const badge = msg.target === 'equipo' ? true : (req.body || {}).table === 'equipo_movimientos' ? 'mov' : false;
+  // y el resto de lo de Mary ('eq': cuenta hasta que entran a la pestaña Equipo). "Ya salieron" va como 'mov'
+  // porque el check-out de Mary queda en los movimientos para marcar "Visto".
+  const b = req.body || {};
+  const esCheckout = b.table === 'equipo_habitaciones' && b.record?.salieron_en && !b.old_record?.salieron_en && !(b.record?.lista_en && !b.old_record?.lista_en);
+  const badge = msg.target === 'equipo' ? true : b.table === 'equipo_movimientos' || esCheckout ? 'mov' : 'eq';
   const payload = JSON.stringify({ title: msg.title.slice(0, 80), body: msg.body.slice(0, 300), url: '/', tag: 'itze-eq-' + Date.now(), sticky: true, badge, vib: true });
   let sent = 0;
   const gone = [];
