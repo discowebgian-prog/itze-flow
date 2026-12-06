@@ -128,7 +128,8 @@ export function Step({ num, title, done = false, glow = false, boxRef = undefine
   );
 }
 
-export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialIn = '', initialOut = '' }) {
+// sinWhatsApp: perfil de Mary (no habla con los huéspedes por WhatsApp): sin el paso del mensaje, más simple
+export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialIn = '', initialOut = '', sinWhatsApp = false }) {
   // Arranca sin fechas: Personas aparece recién al elegir entrada y salida
   // (desde los días tocados del calendario llega con entrada y salida: va directo a Personas)
   const full0 = !!(initialIn && initialOut);
@@ -1002,7 +1003,13 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             </Step>
           )}
 
-          {done && (
+          {done && sinWhatsApp && (
+            <div style={{ fontSize: 12, color: 'var(--ink-2)', fontWeight: 500, margin: '2px 4px 0', lineHeight: 1.45 }}>
+              * Ojo: si entró una reserva de Booking que todavía no aparece en el calendario, esa habitación puede figurar libre.
+            </div>
+          )}
+
+          {done && !sinWhatsApp && (
             <Step num={5} title="Mensaje para WhatsApp" done={copied}>
               {/* Español / English: para huéspedes que no hablan español (en inglés aclara que son pesos MXN) */}
               <div style={{ display: 'inline-flex', gap: 2, padding: 2, marginBottom: 10, background: 'var(--fill)', borderRadius: 10 }}>
@@ -1078,7 +1085,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
 
           {/* 6 · Reservar: en su propia tarjeta, separado del mensaje */}
           {done && onReserve && (
-            <Step num={6} title="Reservar">
+            <Step num={sinWhatsApp ? 5 : 6} title="Reservar">
               <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginBottom: 10, lineHeight: 1.45 }}>
                 {planActive
                   ? `Se abren ${reserveQueue().length} reservas una tras otra (cambio de habitación), con los datos del huésped de la primera.`

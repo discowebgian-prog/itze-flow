@@ -686,7 +686,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       {(canQuote || canOpen) && typeof document !== 'undefined' ? createPortal(<div style={{ fontFamily: 'var(--font)', color: 'var(--ink)', WebkitFontSmoothing: 'antialiased' }}>
         <AnimatePresence>{quoter && (
           <Modal key="quoter" title="Cotizar" icon="calculator" onClose={() => setQuoter(null)} isMobile={isMobile} tall>
-            <Quoter allRes={data.allRes || []} tarifas={tarifas} initialIn={quoter.initialIn || ''} onClose={() => setQuoter(null)}
+            <Quoter sinWhatsApp allRes={data.allRes || []} tarifas={tarifas} initialIn={quoter.initialIn || ''} onClose={() => setQuoter(null)}
               onReserve={({ queue }) => { setQuoter(null); if (canBook) abrirReserva(queue); }} />
           </Modal>
         )}</AnimatePresence>
