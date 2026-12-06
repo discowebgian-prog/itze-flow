@@ -5,7 +5,8 @@ import { build } from 'esbuild';
 
 await build({
   stdin: {
-    contents: "export { daySummary, greeting, nowMerida } from './src/lib/voice.ts';",
+    // También el tarifario y las habitaciones, para el aviso de habitaciones libres (9, 13 y 17 h)
+    contents: "export { daySummary, greeting, nowMerida } from './src/lib/voice.ts'; export { nightPrice, roomTypeOf } from './src/lib/rates.ts'; export { ROOMS } from './src/lib/constants.ts';",
     resolveDir: process.cwd(),
     loader: 'ts',
   },
