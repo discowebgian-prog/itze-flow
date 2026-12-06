@@ -515,7 +515,8 @@ export function ResDrawer({
                   }}
                 >
                   <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--c-9D174D)' }}>{birthdayText(bday)}</span>
-                  {res.guestPhone && bday.today && (
+                  {/* Saludar por WhatsApp: solo los dueños (Mary no les escribe a los huéspedes) */}
+                  {!equipo && res.guestPhone && bday.today && (
                     <a
                       href={`${waLink(res.guestPhone, res.guestPhonePrefix, res.guestNationality)}?text=${encodeURIComponent(birthdayMessage(res.guestName, lang))}`}
                       target="_blank"
