@@ -20,6 +20,8 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { Icon } from '../components/ui/Icon';
 import { MOV_TIPO, movTexto, cuando } from '../lib/movimientos';
+import { supabase } from '../lib/supabase';
+import { notifyError } from '../lib/voice';
 
   // Grupo tipo lista de iPhone: tarjeta blanca con título y filas separadas por una línea fina.
 // Va afuera de Dashboard para que no se rearme en cada render (si no, las filas repiten la animación de entrada).
@@ -62,6 +64,28 @@ export function Dashboard({
   const bdToday = bdAll.filter((x) => x.next.days === 0);
   const bdWeek = bdAll.filter((x) => x.next.days <= 7).length;
   const bdPending = bdToday.filter((x) => !wasGreeted(x.g.key, now));
+
+  // Insumos que avisó Mary (faltan): se ven en Inicio hasta que alguien los marca "Repuesto"
+  const [insumos, setInsumos] = useState([]);
+  useEffect(() => {
+    let vivo = true;
+    const cargar = () =>
+      supabase.from('equipo_insumos').select('*').eq('estado', 'falta').order('creado_en', { ascending: false })
+        .then(({ data, error }) => { if (vivo && !error) setInsumos(data || []); });
+    cargar();
+    const ch = supabase.channel('inicio-insumos')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'equipo_insumos' }, cargar)
+      .subscribe();
+    return () => { vivo = false; supabase.removeChannel(ch); };
+  }, []);
+  const insOrden = [...insumos].sort((a, b) => (b.urgente ? 1 : 0) - (a.urgente ? 1 : 0));
+  const reponer = async (s) => {
+    setInsumos((l) => l.filter((x) => x.id !== s.id));
+    const { error } = await supabase.from('equipo_insumos')
+      .update({ estado: 'repuesto', repuesto_en: new Date().toISOString(), repuesto_por_nombre: deviceName || 'Dueños' })
+      .eq('id', s.id);
+    if (error) { notifyError(error); setInsumos((l) => [s, ...l]); }
+  };
 
   // --- NUEVO: Controladores de Animación ---
   const [pulseIn, setPulseIn] = useState(false);
@@ -457,6 +481,38 @@ export function Dashboard({
               </button>
             </div>
           )}
+        </section>
+      )}
+
+      {/* Insumos que faltan (los avisa Mary desde Equipo): arriba, para que no se pierdan */}
+      {insOrden.length > 0 && (
+        <section className="ui-card pop-in" style={{ padding: '4px 0 6px', marginBottom: 16 }}>
+          <h3 onClick={() => onGoTo('equipo')} style={{ margin: '14px 16px 6px', fontSize: 18, fontWeight: 'var(--w-title)', letterSpacing: '-.01em', color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <Icon name="package" size={20} color="var(--acc-limpieza)" strokeWidth={2.2} />
+            <span style={{ flex: 1 }}>Insumos por reponer</span>
+            <span style={{ minWidth: 22, height: 22, padding: '0 6px', borderRadius: 11, background: insOrden.some((s) => s.urgente) ? 'var(--red)' : 'var(--acc-limpieza)', color: '#fff', fontSize: 12.5, fontWeight: 800, lineHeight: '22px', textAlign: 'center', boxSizing: 'border-box' }}>
+              {insOrden.length}
+            </span>
+          </h3>
+          {insOrden.map((s, liI) => (
+            <div className="li-in dash-row" key={s.id} style={{ '--i': liI, cursor: 'default' }}>
+              {dot(s.urgente ? 'warning' : 'package', s.urgente ? 'var(--red)' : 'var(--acc-limpieza)', s.urgente ? 'var(--c-FEE2E2)' : 'var(--c-FFF7ED)', 32)}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)', lineHeight: 1.3 }}>{s.nombre}</div>
+                <div style={{ fontSize: 13, color: s.urgente ? 'var(--red)' : 'var(--ink-2)', marginTop: 2, lineHeight: 1.35, fontWeight: s.urgente ? 600 : 400 }}>
+                  {s.urgente ? 'Se acabó' : 'Queda poco'}
+                  <span style={{ color: 'var(--mut)', fontWeight: 400 }}> · {(s.creado_por_nombre ? s.creado_por_nombre.split(' ')[0] + ', ' : '') + cuando(s.creado_en)}</span>
+                </div>
+              </div>
+              <button
+                className="tap"
+                onClick={() => reponer(s)}
+                style={{ flexShrink: 0, border: 'none', borderRadius: 18, padding: '8px 14px', minHeight: 36, background: 'var(--acc-soft)', color: 'var(--acc)', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Icon name="check" size={15} strokeWidth={2.6} /> Repuesto
+              </button>
+            </div>
+          ))}
         </section>
       )}
 
