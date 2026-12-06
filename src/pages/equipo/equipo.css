@@ -33,3 +33,22 @@
 .eq .eq-nota { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 2px; padding: 7px 10px; border-radius: 10px; background: color-mix(in srgb, var(--acc) 10%, var(--card)); font-size: 14px; line-height: 1.35; white-space: pre-wrap; }
 .eq .eq-nota svg { flex: none; width: 15px; height: 15px; margin-top: 2px; }
 .eq .eq-nota b { font-weight: 700; }
+/* Tipos de nota (5): en el celular bajan de renglón en vez de apretarse */
+.eq .seg.eq-kinds { flex-wrap: wrap; }
+.eq .seg.eq-kinds button { flex: 1 1 30%; }
+/* "Con cada salida": guía arriba de Habitaciones de hoy, solo los días con salidas */
+.eq .eq-sal { margin: 4px 16px 8px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--acc) 9%, var(--card)); }
+.eq .eq-sal.ok { background: color-mix(in srgb, var(--ok) 10%, var(--card)); padding: 10px 14px; }
+.eq .eq-salh { display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 16px; }
+.eq .eq-salh .ic { width: 18px; height: 18px; flex: none; }
+.eq .eq-salp { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.eq .eq-salc { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; border-radius: 9px; padding: 3px 9px; background: var(--card); color: var(--ink); }
+.eq .eq-salc.in { background: var(--red); color: #fff; }
+.eq .eq-salc.ok { background: var(--ok); color: #fff; }
+.eq .eq-salc .ic { width: 13px; height: 13px; }
+.eq .eq-sali { margin-top: 10px; }
+.eq .eq-sall { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; color: var(--acc); }
+.eq .eq-sall .ic { width: 16px; height: 16px; }
+.eq .eq-salt { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.eq .eq-salt span { font-size: 15px; font-weight: 600; line-height: 1.25; border-radius: 9px; padding: 5px 10px; background: var(--card); }
+.eq .eq-sali .ph { margin-top: 8px; }
