@@ -525,7 +525,7 @@ export function ResForm({
 
     // --- 1. VALIDACIÓN DE CAMPOS OBLIGATORIOS ---
     if (!f.status) {
-      setValErr('Elegí el estado de la reserva (Por llegar, Hospedado…).');
+      setValErr('Elegí el estado de la reserva (Por llegar, Check-in ahora…).');
       return;
     }
     if (!f.source) {
@@ -1473,7 +1473,8 @@ export function ResForm({
         onChange={(v) => sv('status', v)}
         options={['por_llegar', 'hospedado', 'finalizada', 'cancelada'].map((v) => ({
           value: v,
-          label: RS[v]?.label || v,
+          // Reserva nueva: "Check-in ahora" (Gian: "Hospedado" sonaba a que ya estaba alojado); por dentro es hospedado
+          label: isNew && v === 'hospedado' ? 'Check-in ahora' : RS[v]?.label || v,
           bg: RS[v]?.bg,
           txt: RS[v]?.txt,
         }))}
@@ -1499,7 +1500,7 @@ export function ResForm({
             : !f.status
             ? 'Tocá el estado para seguir.'
             : '¿Por dónde llegó la reserva? Tocá el canal para seguir.'}
-          {!f.status && f.checkIn === fmt(TODAY) && ' Si ya está en el hostel, elegí Hospedado.'}
+          {!f.status && f.checkIn === fmt(TODAY) && ' Si está entrando ahora, elegí Check-in ahora.'}
         </div>
       )}
       </Step>
