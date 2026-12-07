@@ -335,7 +335,13 @@ export default function AppMejorada() {
   const [propStatus, setPropStatus] = useState({});
   const [calView, setCalView] = useState('timeline');
   const [prefill, setPrefill] = useState({});
-  const [calOffset, setCalOffset] = useState(-2);  
+  const [calOffset, setCalOffset] = useState(-2);
+  // Al salir del calendario, vuelve a quedar en hoy: la próxima vez que se abra arranca
+  // en hoy (pedido de Gian). Dentro del calendario se puede navegar libre, y el salto a
+  // una reserva recién guardada sigue funcionando porque ahí se entra al calendario.
+  useEffect(() => {
+    if (tab !== 'calendario') setCalOffset(-2);
+  }, [tab]);
 
   // Cierra la sesión de este dispositivo; el resto del equipo sigue conectado.
   const handleLogout = async () => {
