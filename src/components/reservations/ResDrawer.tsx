@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, useDragControls } from 'motion/react';
 import { FADE, SPRING_SHEET, shouldClose, dragStartOk } from '../ui/Motion';
 import { Badge } from '../ui/Badge';
-import { Icon } from '../ui/Icon';
+import { Icon, ic } from '../ui/Icon';
 import { srcLabel, srcColor, BLOCK_COLORS, ROOMS } from '../../lib/constants';
 import { fmtD, fmtDT, diffDays, currency, fmt, addDays } from '../../lib/dates';
 import { waLink, stayInfo, stayBadge, guestKey, makeResolver } from '../../lib/guests';
@@ -1138,6 +1138,15 @@ export function ResDrawer({
               >
                 {currency(saldo)}
               </div>
+              {res.source === 'Booking' && !['booking', 'vcc'].includes(res.paymentMethod) && onPay && !payMode && res.status !== 'cancelada' && (
+                <button
+                  type="button"
+                  onClick={() => onPay([{ id: res.id, paid: Number(res.totalAmount) || 0, paymentMethod: 'booking' }])}
+                  style={{ ...mainBtn, minHeight: 32, padding: '4px 12px', fontSize: 12, marginTop: 6, marginRight: 6, background: 'var(--acc)', color: '#fff' }}
+                >
+                  {ic('tick', 13)}Cobrado por Booking
+                </button>
+              )}
               {inGroup && onPay && payMode !== 'room' && (
                 <button
                   type="button"

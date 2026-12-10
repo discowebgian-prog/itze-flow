@@ -1,9 +1,11 @@
 /* eslint-disable */
 // @ts-nocheck
 // ── BOOKING COBRA (desde dic 2026) ────────────────────────────────────────────
-// Booking le cobra al huésped y le transfiere al hostel el jueves siguiente al
-// día de salida. Ya no hay tarjeta virtual (VCC): las reservas nuevas de Booking
-// se guardan pagadas al 100% con forma de pago 'booking'.
+// Booking le cobra al huésped y le transfiere al hostel el TOTAL (bruto) el jueves
+// siguiente al día de salida; la comisión se le paga aparte, por transferencia.
+// Ya no hay tarjeta virtual (VCC): las reservas nuevas de Booking se guardan pagadas
+// al 100% con forma de pago 'booking'. Las ya cargadas antes del cambio se revisan a
+// mano con el tilde "Cobrado por Booking" (lista "Booking por revisar" de Inicio).
 // Las viejas con 'vcc' quedan como estaban (las cobró el hostel con la tarjeta).
 import { parseD, fmt, addDays } from './dates';
 
@@ -28,6 +30,21 @@ export const payoutText = (ymd) => {
   const d = parseD(ymd);
   return `${DIAS[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`;
 };
+
+// Cargadas antes del cambio, de hoy en adelante, sin el OK de "Cobrado por Booking"
+export function porRevisarBooking(reservations, hoy) {
+  return (reservations || [])
+    .filter(
+      (r) =>
+        r.source === 'Booking' &&
+        r.status !== 'cancelada' &&
+        r.checkOut >= hoy &&
+        r.paymentMethod !== BOOKING_PAGO &&
+        r.paymentMethod !== 'vcc' &&
+        Number(r.paid) < Number(r.totalAmount)
+    )
+    .sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+}
 
 // Próximas transferencias de Booking (desde hoy), agrupadas por jueves
 export function proximasTransferencias(reservations, hoy, cuantas = 3) {

@@ -19,7 +19,7 @@ import { Modal } from '../components/ui/Modal';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { Icon } from '../components/ui/Icon';
-import { proximasTransferencias, payoutText } from '../lib/booking';
+import { proximasTransferencias, payoutText, porRevisarBooking } from '../lib/booking';
 import { MOV_TIPO, movTexto, cuando } from '../lib/movimientos';
 import { supabase } from '../lib/supabase';
 import { notifyError } from '../lib/voice';
@@ -167,6 +167,8 @@ export function Dashboard({
   // Booking cobra y transfiere el jueves siguiente a la salida (dic 2026; antes era la VCC).
   // Próximos 3 jueves con lo que va a llegar (monto de las reservas, antes de la comisión).
   const transfers = proximasTransferencias(reservations, fmt(TODAY), 3);
+  // Booking cargadas antes del cambio: falta el OK de "Cobrado por Booking"
+  const bkRevisar = porRevisarBooking(reservations, fmt(TODAY));
   
   // Tarjetas del panorama: ícono en círculo de color, número grande, nombre corto (como Itzé Limpieza)
   const tiles = [
@@ -533,6 +535,28 @@ export function Dashboard({
         </Group>
       )}
 
+      {/* Booking por revisar: cargadas antes de que Booking cobre */}
+      {bkRevisar.length > 0 && (
+        <Group title={`Booking por revisar (${bkRevisar.length})`} icon="card" col="var(--c-1E40AF)">
+          <div style={{ fontSize: 12.5, color: 'var(--mut)', padding: '0 16px 6px', lineHeight: 1.4 }}>
+            Cargadas antes de que Booking cobre. Abrí cada una y tocá "Cobrado por Booking" si corresponde.
+          </div>
+          {bkRevisar.map((r, liI) =>
+            row(r, liI, {
+              icon: 'card',
+              col: 'var(--c-1E40AF)',
+              bg: 'var(--c-DBEAFE)',
+              sub: 'Llega el ' + payoutText(r.checkIn),
+              right: (
+                <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--c-1E40AF)', whiteSpace: 'nowrap' }}>
+                  {currency(Number(r.totalAmount) - Number(r.paid))}
+                </span>
+              ),
+            })
+          )}
+        </Group>
+      )}
+
       {/* Booking nos transfiere (jueves siguiente a la salida) */}
       {transfers.length > 0 && (
         <Group title="Booking nos transfiere" icon="card" col="var(--c-1E40AF)">
@@ -558,7 +582,7 @@ export function Dashboard({
             );
           })}
           <div style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 16px 8px', lineHeight: 1.4 }}>
-            Montos de las reservas: Booking transfiere ya sin su comisión.
+            Total de las reservas según Flow (si en Booking la tarifa es otra, puede variar). La comisión se le paga aparte.
           </div>
         </Group>
       )}

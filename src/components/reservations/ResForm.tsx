@@ -829,6 +829,8 @@ export function ResForm({
   // el resto (empezando por las fotos del documento, que completan casi todo). Lo que ya apareció no
   // vuelve a esconderse. Al editar se ve todo de una.
   const isNew = !initial?.id;
+  // Tilde "Cobrado por Booking" (reservas de Booking cargadas antes del cambio): cómo estaba el pago, para destildar
+  const bkPrev = useRef(null);
 
   // ── BOOKING COBRA (dic 2026) ──
   // Booking le cobra al huésped y transfiere el jueves siguiente a la salida: una reserva nueva
@@ -2252,8 +2254,8 @@ export function ResForm({
               </div>
               <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 2, lineHeight: 1.4 }}>
                 {f.checkOut
-                  ? `Booking nos transfiere el ${payoutText(bookingPayout(f.checkOut))}, ya sin su comisión.`
-                  : 'Booking nos transfiere el jueves siguiente a la salida, ya sin su comisión.'}
+                  ? `Booking nos transfiere el total el ${payoutText(bookingPayout(f.checkOut))}. La comisión se le paga aparte.`
+                  : 'Booking nos transfiere el total el jueves siguiente a la salida. La comisión se le paga aparte.'}
               </div>
             </div>
           </div>
@@ -2438,6 +2440,54 @@ export function ResForm({
           </div>
         </div>
       </div>
+
+      {/* Reserva de Booking ya cargada (antes de que Booking cobre): tilde para dar el OK */}
+      {!isNew && f.source === 'Booking' && f.paymentMethod !== 'vcc' && (() => {
+        const on = f.paymentMethod === BOOKING_PAGO;
+        const toggle = () => {
+          if (on) {
+            const prev = bkPrev.current || { paid: initial?.paymentMethod === BOOKING_PAGO ? '' : initial?.paid ?? '', paymentMethod: 'efectivo' };
+            setF((x) => ({ ...x, paid: prev.paid, paymentMethod: prev.paymentMethod }));
+            bkPrev.current = null;
+          } else {
+            bkPrev.current = { paid: f.paid, paymentMethod: f.paymentMethod };
+            setF((x) => ({ ...x, paid: x.totalAmount, paymentMethod: BOOKING_PAGO }));
+          }
+        };
+        return (
+          <div
+            onClick={toggle}
+            style={{
+              marginBottom: 14,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '10px 14px',
+              background: on ? 'var(--acc-soft)' : 'var(--inset)',
+              borderRadius: 'var(--r-item)',
+              boxShadow: on ? 'inset 0 0 0 1.5px var(--acc)' : 'none',
+              cursor: 'pointer',
+            }}
+          >
+            <div
+              style={{
+                width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
+                border: `2px solid ${on ? 'var(--acc)' : 'var(--handle)'}`,
+                background: on ? 'var(--acc)' : 'var(--card)', color: '#fff',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              {on && <Icon name="tick" size={14} strokeWidth={3} />}
+            </div>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: on ? 'var(--acc)' : 'var(--ink-2)' }}>Cobrado por Booking</div>
+              <div style={{ fontSize: 11, color: 'var(--mut)' }}>
+                {on ? 'Queda pagada: la cobra Booking' : 'Tildalo si esta reserva la cobra Booking'}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       </Step>
       </>)}
