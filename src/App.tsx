@@ -1228,6 +1228,7 @@ const toggleBlacklist = async (id, currentStatus) => {
               offset={calOffset}
               setOffset={setCalOffset}
               highlightStatus={highlightStatus}
+              tarifas={tarifas}
             />
           )}
           {tab === 'reservas' && (

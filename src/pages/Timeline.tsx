@@ -7,6 +7,7 @@ import { TODAY, fmt, fmtD, addDays, diffDays, parseD, currency, MONTHS, DAYS } f
 import { findConflicts, lateHour } from '../lib/reservations';
 import { oneDay, dayRange, listY } from '../lib/availability';
 import { groupOf } from '../lib/groups';
+import { ROOM_TYPES, nightPrice } from '../lib/rates';
 import { Icon, ic } from '../components/ui/Icon';
 import { TimelineMobile } from './TimelineMobile';
 import timelineCss from '../styles/timeline.css?raw';
@@ -89,6 +90,7 @@ export function Timeline({
   offset,
   setOffset,
   highlightStatus,
+  tarifas = [],
 }) {
   const NCOLS = isMobile ? 45 : 70,
     COL = 60,
@@ -221,6 +223,25 @@ export function Timeline({
     []
   );
 
+  // (va antes del return de la vista lista: los hooks siempre en el mismo orden)
+  // Que las tarifas entren en un renglón en cualquier celular: si no entran, la letra se achica un poco (mín. 10 px)
+  const ratesRef = useRef(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = ratesRef.current;
+      if (!el) return;
+      el.style.fontSize = '';
+      let fs = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth + 0.5 && fs > 10) {
+        fs -= 0.5;
+        el.style.fontSize = fs + 'px';
+      }
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [tarifas, sel, calView]);
+
   if (calView === 'lista')
     return (
       <div>
@@ -296,6 +317,16 @@ export function Timeline({
   });
   const freeRows = rows.filter((_, i) => freeInfo[i].free);
   const freeNames = freeRows.map((r) => (r.type === 'room' ? r.room.name : r.prop.name));
+  // Tarifas base (2 personas) de esa noche, una por tipo: "Hab. 1, 2, 3 y 5: $1,290 · Hab. 4: $1,100…".
+  // La Habitación 7 todavía no tiene tipo en el tarifario: sale "n/a" hasta que se cargue.
+  const rateParts = tarifas.length
+    ? ROOM_TYPES.map((t) => {
+        const { price } = nightPrice(n0, t.id, tarifas);
+        return { k: t.id, label: `Hab. ${listY(t.rooms.map((r) => r.replace(/^P/, '')))}`, price: price ? '$' + price.toLocaleString('es-MX') : 'n/a' };
+      })
+    : [];
+  if (rateParts.length && !ROOM_TYPES.some((t) => t.rooms.includes('P7')))
+    rateParts.push({ k: 'p7', label: 'Hab. 7', price: 'n/a' });
   const freeCap = freeRows.reduce((t, r) => t + (r.type === 'room' ? r.room.maxGuests : 0), 0);
   const selKey = sel ? `${sel.a}_${sel.b}` : 'hoy';
   // Tocar días: uno = esa noche; otro = de una a otra; otro más = empieza de nuevo; el mismo = vuelve a hoy
@@ -681,7 +712,17 @@ export function Timeline({
           </div>
         </div>
         {/* Abajo siempre el mismo alto: la grilla no se mueve al tocar días */}
-        <div className="tl-libres-bottom">
+        <div className={`tl-libres-bottom${!sel && rateParts.length ? ' con-tarifas' : ''}`}>
+          {!sel && rateParts.length > 0 ? (
+            <div ref={ratesRef} className="tl-libres-rates" aria-label="Tarifas de esta noche para 2 personas">
+              {rateParts.map((r, i) => (
+                <span key={r.k}>
+                  {i > 0 && <i>|</i>}
+                  {r.label}: <b>{r.price}</b>
+                </span>
+              ))}
+            </div>
+          ) : (
           <div className="tl-libres-hint">
             {!sel
               ? 'Tocá los días de arriba para ver otras fechas.'
@@ -689,6 +730,7 @@ export function Timeline({
               ? 'Tocá otro día para sumar.'
               : 'Tocá un día para reiniciar.'}
           </div>
+          )}
           {sel && onQuoteDates && freeNames.length > 0 && (
             <button className="tl-libres-btn" onClick={() => onQuoteDates(n0, nEnd)}>
               {ic('calculator', 13)}Cotizar
