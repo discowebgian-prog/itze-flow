@@ -317,16 +317,17 @@ export function Timeline({
   });
   const freeRows = rows.filter((_, i) => freeInfo[i].free);
   const freeNames = freeRows.map((r) => (r.type === 'room' ? r.room.name : r.prop.name));
-  // Tarifas base (2 personas) de esa noche, una por tipo: "Hab. 1, 2, 3 y 5: $1,290 · Hab. 4: $1,100…".
+  // Tarifas base (2 personas) de esa noche, una por tipo: "Hab. 1, 2 y 5: $1,290 | 3: $1,390 | 4: $1,100…"
+  // ("Hab." solo en la primera, para que entre en un renglón del celular).
   // La Habitación 7 todavía no tiene tipo en el tarifario: sale "n/a" hasta que se cargue.
   const rateParts = tarifas.length
     ? ROOM_TYPES.map((t) => {
         const { price } = nightPrice(n0, t.id, tarifas);
-        return { k: t.id, label: `Hab. ${listY(t.rooms.map((r) => r.replace(/^P/, '')))}`, price: price ? '$' + price.toLocaleString('es-MX') : 'n/a' };
+        return { k: t.id, label: listY(t.rooms.map((r) => r.replace(/^P/, ''))), price: price ? '$' + price.toLocaleString('es-MX') : 'n/a' };
       })
     : [];
   if (rateParts.length && !ROOM_TYPES.some((t) => t.rooms.includes('P7')))
-    rateParts.push({ k: 'p7', label: 'Hab. 7', price: 'n/a' });
+    rateParts.push({ k: 'p7', label: '7', price: 'n/a' });
   const freeCap = freeRows.reduce((t, r) => t + (r.type === 'room' ? r.room.maxGuests : 0), 0);
   const selKey = sel ? `${sel.a}_${sel.b}` : 'hoy';
   // Tocar días: uno = esa noche; otro = de una a otra; otro más = empieza de nuevo; el mismo = vuelve a hoy
@@ -718,6 +719,7 @@ export function Timeline({
               {rateParts.map((r, i) => (
                 <span key={r.k}>
                   {i > 0 && <i>|</i>}
+                  {i === 0 && 'Hab. '}
                   {r.label}: <b>{r.price}</b>
                 </span>
               ))}
