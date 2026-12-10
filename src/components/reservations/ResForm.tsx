@@ -12,7 +12,7 @@ import { ROOMS, SOURCES, RS, COUNTRIES, findCountry } from '../../lib/constants'
 import { TODAY, fmt, fmtD, addDays, diffDays, currency, parseD } from '../../lib/dates';
 import { lastVisitText, birthdayInStay, birthdayText, cleanBirthDate } from '../../lib/guestMessages';
 import { findConflicts, calcStayTotal, lateCostOf } from '../../lib/reservations';
-import { freeStayText, nowMerida, pastStartText, CONTAME, notify } from '../../lib/voice';
+import { freeStayText, nowMerida, pastStartText, CONTAME, notify, noGratoQuien, noGratoDe } from '../../lib/voice';
 import { leerReserva } from '../../lib/reservaTexto';
 import { quoteRoom, pricingMatches, applyQuote } from '../../lib/rates';
 import { QuoteInfo, money } from './QuoteInfo';
@@ -402,14 +402,15 @@ export function ResForm({
   const minDatePermitida = initial?.checkIn ? initial.checkIn : null;
 
   // ── EL RADAR DE LISTA NEGRA EN VIVO ──
-  const matchBlacklist = allRes.find(r => 
+  // Si la misma persona fue marcada en varias reservas, se muestra la más reciente con motivo
+  const matchBlacklist = noGratoDe(allRes.filter(r => 
     r.lista_negra && 
     r.guestName && 
     f.guestName &&
     r.guestName.toLowerCase().trim() === f.guestName.toLowerCase().trim() && 
     r.guestNationality === f.guestNationality &&
     r.id !== f.id
-  );
+  ));
 
   const setTotalGuests = (n) => {
     sv('totalGuests', n);
@@ -1600,6 +1601,11 @@ export function ResForm({
                       </span>
                     )}
                   </div>
+                  {s.blacklisted && (
+                    <div style={{ fontSize: 11.5, color: 'var(--c-991B1B)', fontWeight: 600, marginTop: 2, lineHeight: 1.35 }}>
+                      {s.blacklistReason ? `Qué pasó: ${s.blacklistReason}` : 'No se anotó el motivo.'}
+                    </div>
+                  )}
                   <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 2 }}>
                     {s.visits} {s.visits === 1 ? 'visita' : 'visitas'} · última {fmtD(s.lastStay)}
                     {s.lastRoom ? ` · ${s.lastRoom}` : ''}
@@ -1721,7 +1727,16 @@ export function ResForm({
             {ic('warning', 13)}Alerta de Lista Negra
           </div>
           <div style={{ color: 'var(--c-7F1D1D)', fontSize: 12, marginBottom: 10, lineHeight: 1.4 }}>
-            El sistema detectó un huésped marcado como "No Grato" con el mismo nombre y nacionalidad. Verificá si es la misma persona:
+            Hay un huésped marcado como no grato con el mismo nombre y nacionalidad. Fijate si es la misma persona:
+          </div>
+          <div style={{ background: 'var(--card)', border: '1px solid var(--c-FECACA)', borderRadius: 8, padding: '8px 10px', marginBottom: 10 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-991B1B)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Qué pasó</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-7F1D1D)', marginTop: 2, lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>
+              {(matchBlacklist.listaNegraMotivo || '').trim() || 'No se anotó el motivo.'}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--c-B91C1C)', marginTop: 4 }}>
+              {[noGratoQuien(matchBlacklist.listaNegraPor, matchBlacklist.listaNegraFecha), matchBlacklist.checkIn ? `estadía del ${fmtD(matchBlacklist.checkIn)}${matchBlacklist.room ? ` en ${matchBlacklist.room}` : ''}` : ''].filter(Boolean).join(' · ')}
+            </div>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {matchBlacklist.url_ine_frente && (
