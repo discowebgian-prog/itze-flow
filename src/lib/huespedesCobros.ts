@@ -15,12 +15,14 @@ export const PAGOS = [
   ['transferencia', 'Transferencia', 'var(--c-3B82F6)'],
   ['debito', 'Débito', 'var(--c-8B5CF6)'],
   ['credito', 'Crédito', 'var(--c-F59E0B)'],
-  ['vcc', 'VCC Booking', 'var(--c-1E40AF)'],
+  ['booking', 'Booking', 'var(--c-1E40AF)'],
+  ['vcc', 'VCC Booking', 'var(--c-93C5FD)'],
   ['otro', 'Otro', 'var(--c-9CA3AF)'],
 ];
 export function pagoDe(m) {
   const s = sinTildes(m);
   if (!s) return 'otro';
+  if (s === 'booking') return 'booking';
   if (s.includes('vcc') || s.includes('virtual')) return 'vcc';
   if (s.includes('transf')) return 'transferencia';
   if (s.includes('debit')) return 'debito';

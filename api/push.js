@@ -170,7 +170,7 @@ const horaMx = (iso) => {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 };
 const hoyMx = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Merida' });
-const PAGO = { efectivo: 'efectivo', transferencia: 'transferencia', debito: 'débito', credito: 'crédito', vcc: 'tarjeta virtual', otro: 'otro medio' };
+const PAGO = { efectivo: 'efectivo', transferencia: 'transferencia', debito: 'débito', credito: 'crédito', vcc: 'tarjeta virtual', booking: 'Booking', otro: 'otro medio' };
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const diaCorto = (d) => { const [, m, dd] = String(d).slice(0, 10).split('-').map(Number); return `${dd} ${MESES[m - 1]}`; };
 const dn = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);

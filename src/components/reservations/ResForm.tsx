@@ -34,6 +34,7 @@ import {
   SHARED_LABELS,
 } from '../../lib/groups';
 import { DocLink } from '../ui/DocLink';
+import { BOOKING_PAGO, bookingPayout, payoutText } from '../../lib/booking';
 import { LatePicker } from './LatePicker';
 import { LATE_COLORS } from '../ui/LateBadge';
 import { GROUP_COLORS } from '../ui/GroupBadge';
@@ -355,8 +356,6 @@ export function ResForm({
     : isHostel && !f.room
     ? []
     : findConflicts(allRes, f.propertyId, f.room || '', f.checkIn, f.checkOut, initial?.id);
-  // Cómo estaba el pago antes de tildar "VCC cobrada", para poder destildar
-  const vccPrev = useRef(null);
   const [confModal, setConfModal] = useState(null);
   const [pastAsk, setPastAsk] = useState(null); // entrada antes de hoy: pedir OK antes de guardar
   const [isSaving, setIsSaving] = useState(false);
@@ -830,6 +829,24 @@ export function ResForm({
   // el resto (empezando por las fotos del documento, que completan casi todo). Lo que ya apareció no
   // vuelve a esconderse. Al editar se ve todo de una.
   const isNew = !initial?.id;
+
+  // ── BOOKING COBRA (dic 2026) ──
+  // Booking le cobra al huésped y transfiere el jueves siguiente a la salida: una reserva nueva
+  // de Booking queda pagada al 100% (forma de pago "Booking") y sigue al total si cambia.
+  // Si se cambia a otro canal, vuelve a sin pago.
+  useEffect(() => {
+    if (!isNew || soloDatos) return;
+    if (f.source === 'Booking') {
+      if (splitPay) setSplitPay(false);
+      if (f.paymentMethod !== BOOKING_PAGO || f.paid !== f.totalAmount)
+        setF((x) => ({ ...x, paid: x.totalAmount, paymentMethod: BOOKING_PAGO }));
+    } else if (f.paymentMethod === BOOKING_PAGO) {
+      setF((x) => ({ ...x, paid: '', paymentMethod: 'efectivo' }));
+    }
+  }, [isNew, soloDatos, f.source, f.totalAmount, f.paymentMethod, splitPay]);
+  // Lo cobra Booking y está todo cubierto: en vez de los botones de cobro, el recuadro de Booking
+  const bookingCobra =
+    f.source === 'Booking' && f.paymentMethod === BOOKING_PAGO && Number(f.paid) >= (Number(f.totalAmount) || 0);
   const picking = !f.checkOut; // entrada tocada, falta la salida: lo de abajo queda atenuado
   const roomsDone =
     nights > 0 && (!isHostel || (multiOn ? selRooms.length > 1 && !!titularRoom : !!f.room));
@@ -2214,7 +2231,34 @@ export function ResForm({
         <hr style={{ border: 'none', borderTop: '1px solid var(--line)', margin: '16px 0 14px' }} />
 
         {/* Sin cargo (noches gratis, total $0): no hay nada que cobrar, solo queda el recuadro violeta */}
-        {!freeStay && (() => {
+        {!freeStay && bookingCobra && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: '12px 14px',
+              marginBottom: 12,
+              background: 'var(--acc-soft)',
+              borderRadius: 'var(--r-item)',
+            }}
+          >
+            <span style={{ color: 'var(--acc)', flexShrink: 0, display: 'flex' }}>
+              <Icon name="card" size={22} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--acc)' }}>
+                Lo cobra Booking · {currency(Number(f.totalAmount) || 0)}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 2, lineHeight: 1.4 }}>
+                {f.checkOut
+                  ? `Booking nos transfiere el ${payoutText(bookingPayout(f.checkOut))}, ya sin su comisión.`
+                  : 'Booking nos transfiere el jueves siguiente a la salida, ya sin su comisión.'}
+              </div>
+            </div>
+          </div>
+        )}
+        {!freeStay && !bookingCobra && (() => {
           // Botones rápidos de cobro: 50% (redondeado al peso) y Total (100%).
           // El que coincide con lo pagado queda resaltado.
           const totalNum = Number(f.totalAmount) || 0;
@@ -2295,7 +2339,7 @@ export function ResForm({
           );
         })()}
 
-        {isGroupNew && !freeStay && (
+        {isGroupNew && !freeStay && !bookingCobra && (
           <div style={{ margin: '-2px 0 10px' }}>
             <button
               type="button"
@@ -2336,7 +2380,7 @@ export function ResForm({
         )}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 4 }}>
-          {!freeStay && (
+          {!freeStay && !bookingCobra && (
           <div style={{ flex: 1, marginRight: 14 }}>
             <Sel
               label="Forma de pago"
@@ -2347,7 +2391,9 @@ export function ResForm({
                 { value: 'transferencia', label: 'Transferencia' },
                 { value: 'debito', label: 'Débito' },
                 { value: 'credito', label: 'Crédito' },
-                { value: 'vcc', label: 'Tarjeta virtual (VCC)' },
+                // Booking cobra desde dic 2026; la VCC ya no existe (solo se ve en reservas viejas que la tienen)
+                ...(f.source === 'Booking' || f.paymentMethod === BOOKING_PAGO ? [{ value: BOOKING_PAGO, label: 'Booking' }] : []),
+                ...(f.paymentMethod === 'vcc' ? [{ value: 'vcc', label: 'Tarjeta virtual (VCC)' }] : []),
                 { value: 'otro', label: 'Otro' },
               ]}
             />
@@ -2393,71 +2439,6 @@ export function ResForm({
         </div>
       </div>
 
-      {/* VCC de Booking: va con el pago */}
-      {f.source === 'Booking' && (() => {
-        const vccOn = f.paymentMethod === 'vcc';
-        const toggleVcc = () => {
-          if (vccOn) {
-            // Destildar: vuelve a como estaba antes de tildar (o sin pago)
-            const prev = vccPrev.current || { paid: '', paymentMethod: 'efectivo' };
-            setF((x) => ({ ...x, paid: prev.paid, paymentMethod: prev.paymentMethod }));
-            vccPrev.current = null;
-          } else {
-            vccPrev.current = { paid: f.paid, paymentMethod: f.paymentMethod };
-            setF((x) => ({ ...x, paid: x.totalAmount, paymentMethod: 'vcc' }));
-            if (multiOn && splitPay) selRooms.forEach((id) => setA(id, { paid: roomTotal(id) }));
-          }
-        };
-        return (
-          <div
-            style={{
-              marginBottom: 14,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '10px 14px',
-              background: vccOn ? 'var(--acc-soft)' : 'var(--inset)',
-              borderRadius: 'var(--r-item)',
-              boxShadow: vccOn ? 'inset 0 0 0 1.5px var(--acc)' : 'none',
-              cursor: 'pointer',
-            }}
-            onClick={toggleVcc}
-          >
-            <div
-              style={{
-                width: 22,
-                height: 22,
-                borderRadius: '50%',
-                border: `2px solid ${vccOn ? 'var(--acc)' : 'var(--handle)'}`,
-                background: vccOn ? 'var(--acc)' : 'var(--card)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              {vccOn && <Icon name="tick" size={14} strokeWidth={3} />}
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  color: vccOn ? 'var(--acc)' : 'var(--ink-2)',
-                }}
-              >
-                Tarjeta virtual cobrada (VCC)
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--mut)' }}>
-                {vccOn
-                  ? 'Queda pagada con la tarjeta virtual de Booking'
-                  : 'Tildalo cuando cobres la tarjeta virtual de Booking'}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
       </Step>
       </>)}
 

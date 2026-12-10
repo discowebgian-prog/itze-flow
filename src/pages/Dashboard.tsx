@@ -19,6 +19,7 @@ import { Modal } from '../components/ui/Modal';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { Icon } from '../components/ui/Icon';
+import { proximasTransferencias, payoutText } from '../lib/booking';
 import { MOV_TIPO, movTexto, cuando } from '../lib/movimientos';
 import { supabase } from '../lib/supabase';
 import { notifyError } from '../lib/voice';
@@ -163,20 +164,9 @@ export function Dashboard({
   const pending = reservations.filter(
     (r) => r.status !== 'cancelada' && r.paid < r.totalAmount
   );
-  // Booking que ya llegaron (o debían llegar) y todavía no tienen la tarjeta virtual cobrada.
-  // Solo los últimos 30 días, para no arrastrar reservas viejas.
-  const vccLimit = fmt(addDays(TODAY, -30));
-  const vccPending = reservations
-    .filter(
-      (r) =>
-        r.source === 'Booking' &&
-        r.status !== 'cancelada' &&
-        r.checkIn <= fmt(TODAY) &&
-        r.checkOut >= vccLimit &&
-        r.paymentMethod !== 'vcc' &&
-        Number(r.paid) < Number(r.totalAmount)
-    )
-    .sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+  // Booking cobra y transfiere el jueves siguiente a la salida (dic 2026; antes era la VCC).
+  // Próximos 3 jueves con lo que va a llegar (monto de las reservas, antes de la comisión).
+  const transfers = proximasTransferencias(reservations, fmt(TODAY), 3);
   
   // Tarjetas del panorama: ícono en círculo de color, número grande, nombre corto (como Itzé Limpieza)
   const tiles = [
@@ -543,22 +533,33 @@ export function Dashboard({
         </Group>
       )}
 
-      {/* VCC de Booking por cobrar */}
-      {vccPending.length > 0 && (
-        <Group title={`VCC de Booking por cobrar (${vccPending.length})`} icon="card" col="var(--c-1E40AF)">
-          {vccPending.map((r, liI) =>
-            row(r, liI, {
-              icon: 'card',
-              col: 'var(--c-1E40AF)',
-              bg: 'var(--c-DBEAFE)',
-              sub: 'Llegó el ' + parseD(r.checkIn).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }),
-              right: (
+      {/* Booking nos transfiere (jueves siguiente a la salida) */}
+      {transfers.length > 0 && (
+        <Group title="Booking nos transfiere" icon="card" col="var(--c-1E40AF)">
+          {transfers.map((t, liI) => {
+            const nombres = t.reservas.map((r) => (r.guestName || '').split(' ')[0]).filter(Boolean);
+            const quien = nombres.length > 3 ? nombres.slice(0, 3).join(', ') + ` y ${nombres.length - 3} más` : nombres.join(', ');
+            return (
+              <div key={t.fecha} className="li-in dash-row" style={{ '--i': liI, cursor: 'default' }}>
+                {dot('card', 'var(--c-1E40AF)', 'var(--c-DBEAFE)', 32)}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 15.5, color: 'var(--ink)', textTransform: 'capitalize' }}>
+                    {payoutText(t.fecha)}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--mut)', marginTop: 2 }}>
+                    {t.reservas.length === 1 ? '1 reserva' : `${t.reservas.length} reservas`}
+                    {quien ? ` · ${quien}` : ''}
+                  </div>
+                </div>
                 <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--c-1E40AF)', whiteSpace: 'nowrap' }}>
-                  {currency(Number(r.totalAmount) - Number(r.paid))}
+                  {currency(t.total)}
                 </span>
-              ),
-            })
-          )}
+              </div>
+            );
+          })}
+          <div style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 16px 8px', lineHeight: 1.4 }}>
+            Montos de las reservas: Booking transfiere ya sin su comisión.
+          </div>
         </Group>
       )}
 

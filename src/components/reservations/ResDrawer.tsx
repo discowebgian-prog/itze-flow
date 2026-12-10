@@ -18,6 +18,7 @@ import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf, splitPaid }
 import { GROUP_COLORS } from '../ui/GroupBadge';
 import { quoteRoom, pricingMatches } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
+import { cobraBooking, bookingPayout, payoutText } from '../../lib/booking';
 
 // ── DRAWER ────────────────────────────────────────────────────────────────────
 // Recuadro "Nota para el equipo" del panel: se lee y se cambia con el lápiz, sin abrir Editar.
@@ -204,7 +205,7 @@ export function ResDrawer({
   const openPay = (mode) => {
     setPayMode(mode);
     setPayTarget(mode === 'group' ? groupTotal : Number(res.totalAmount) || 0);
-    setPayMethod(res.paymentMethod && res.paymentMethod !== 'vcc' ? res.paymentMethod : 'efectivo');
+    setPayMethod(res.paymentMethod && !['vcc', 'booking'].includes(res.paymentMethod) ? res.paymentMethod : 'efectivo');
   };
   const savePay = async () => {
     if (!onPay || paySaving) return;
@@ -235,6 +236,7 @@ export function ResDrawer({
     debito: 'Débito',
     credito: 'Crédito',
     vcc: 'Tarjeta virtual (VCC)',
+    booking: 'Booking',
     otro: 'Otro',
   };
 
@@ -1097,6 +1099,11 @@ export function ResDrawer({
                   {saldo < 0 ? `Pagó de más ${currency(-saldo)}` : 'Saldo $0'}
                   {res.paymentMethod ? ` · ${pmLabel[res.paymentMethod] || res.paymentMethod}` : ''}
                 </div>
+                {cobraBooking(res) && res.status !== 'cancelada' && (
+                  <div style={{ fontSize: 11, color: 'var(--c-6B7280)', marginTop: 1 }}>
+                    Booking nos transfiere el {payoutText(bookingPayout(res.checkOut))}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -1210,7 +1217,7 @@ export function ResDrawer({
                     style={{ padding: '7px 8px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 12, background: 'var(--card)' }}
                   >
                     {Object.entries(pmLabel)
-                      .filter(([k]) => k !== 'vcc')
+                      .filter(([k]) => k !== 'vcc' && k !== 'booking')
                       .map(([k, l]) => (
                         <option key={k} value={k}>
                           {l}
@@ -1752,7 +1759,7 @@ function EquipoSaldo({ res, onCobrar, pmLabel }) {
               style={{ padding: '8px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 13, background: 'var(--card)' }}
             >
               {Object.entries(pmLabel)
-                .filter(([k]) => k !== 'vcc')
+                .filter(([k]) => k !== 'vcc' && k !== 'booking')
                 .map(([k, l]) => (
                   <option key={k} value={k}>{l}</option>
                 ))}

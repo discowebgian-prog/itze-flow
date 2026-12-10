@@ -11,7 +11,7 @@ const MES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep'
 
 const ESTADOS = { por_llegar: 'Por llegar', hospedado: 'Hospedado', finalizada: 'Finalizada', cancelada: 'Cancelada', eliminada: 'Eliminada' };
 const CANALES = { Booking: 'Booking', 'Directo-Puerta': 'Por puerta', 'Directo-Celular': 'Por celular', Redes: 'Redes' };
-const PAGOS = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'Débito', credito: 'Crédito', vcc: 'Tarjeta virtual (VCC)', otro: 'Otro' };
+const PAGOS = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'Débito', credito: 'Crédito', vcc: 'Tarjeta virtual (VCC)', booking: 'Booking', otro: 'Otro' };
 const MOVS = { nueva: 'Cargó una reserva', edicion: 'Editó una reserva', cancelacion: 'Canceló una reserva', checkin: 'Hizo el check-in', checkout: 'Hizo el check-out', cobro: 'Cobró' };
 const TIPOS_TARIFA = [['privada', 'Hab. 1, 2, 3 y 5'], ['king', 'Hab. 4'], ['matrimonial', 'Hab. 6']];
 
