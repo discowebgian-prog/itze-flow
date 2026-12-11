@@ -2250,12 +2250,12 @@ export function ResForm({
             </span>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--acc)' }}>
-                Lo cobra Booking · {currency(Number(f.totalAmount) || 0)}
+                Lo cobra Booking · {currency(Number(f.totalAmount) || 0)} + impuestos
               </div>
               <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 2, lineHeight: 1.4 }}>
                 {f.checkOut
-                  ? `Booking nos transfiere el total el ${payoutText(bookingPayout(f.checkOut))}. La comisión se le paga aparte.`
-                  : 'Booking nos transfiere el total el jueves siguiente a la salida. La comisión se le paga aparte.'}
+                  ? `Booking nos transfiere el total el ${payoutText(bookingPayout(f.checkOut))}. El monto exacto está en Booking; la comisión se le paga aparte.`
+                  : 'Booking nos transfiere el total el jueves siguiente a la salida. El monto exacto está en Booking; la comisión se le paga aparte.'}
               </div>
             </div>
           </div>

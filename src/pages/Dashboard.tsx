@@ -577,12 +577,13 @@ export function Dashboard({
                 </div>
                 <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--c-1E40AF)', whiteSpace: 'nowrap' }}>
                   {currency(t.total)}
+                  <span style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--mut)', textAlign: 'right' }}>+ impuestos</span>
                 </span>
               </div>
             );
           })}
           <div style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 16px 8px', lineHeight: 1.4 }}>
-            Total de las reservas según Flow (si en Booking la tarifa es otra, puede variar). La comisión se le paga aparte.
+            Total de las reservas según Flow, más impuestos. El monto exacto está en Booking. La comisión se le paga aparte.
           </div>
         </Group>
       )}
