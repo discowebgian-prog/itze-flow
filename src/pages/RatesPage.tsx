@@ -14,6 +14,8 @@ import {
   nightPrice,
   overlapsOf,
   isFindeDow,
+  pricesOf,
+  hasOwnPrices,
 } from '../lib/rates';
 import { Icon, ic } from '../components/ui/Icon';
 import { Collapse } from '../components/ui/Motion';
@@ -55,10 +57,11 @@ function statusOf(p) {
   return { label: 'Vigente hoy', bg: 'var(--c-DCFCE7)', txt: 'var(--c-15803D)' };
 }
 
+// Al editar un período sin precios propios para la Habitación 3, arranca con los de las 1, 2 y 5
 const emptyPrecios = (from) =>
   Object.fromEntries(
     ROOM_TYPES.map((t) => {
-      const p = (from || {})[t.id] || {};
+      const p = pricesOf({ precios: from || {} }, t.id);
       return [t.id, { entre: p.entre ?? '', finde: p.finde ?? '', extra: t.extra ? p.extra ?? '' : 0 }];
     })
   );
@@ -184,10 +187,16 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
       <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-7C3AED)', textTransform: 'uppercase', textAlign: 'right' }}>Jue–Dom</div>
       <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--mut)', textTransform: 'uppercase', textAlign: 'right' }}>+ Persona</div>
       {ROOM_TYPES.map((ty) => {
-        const x = (p.precios || {})[ty.id] || {};
+        const x = pricesOf(p, ty.id);
+        const heredado = ty.sameAs && !hasOwnPrices(p, ty.id);
         return [
           <div key={ty.id + 'l'} style={{ fontWeight: 600, color: 'var(--ink)', lineHeight: 1.25 }}>
             {ty.label}
+            {heredado && (
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-B45309)' }}>
+                Sin precio propio todavía
+              </div>
+            )}
           </div>,
           <div key={ty.id + 'e'} style={{ textAlign: 'right', fontWeight: 700, color: 'var(--ink)' }}>{x.entre ? currency(x.entre) : '—'}</div>,
           <div key={ty.id + 'f'} style={{ textAlign: 'right', fontWeight: 700, color: 'var(--ink)' }}>{x.finde ? currency(x.finde) : '—'}</div>,

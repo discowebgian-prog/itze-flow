@@ -6,8 +6,11 @@ import { diffDays, parseD, addDays, fmt } from './dates';
 // Tipos de tarifa del hostel (todas las habitaciones son privadas) y qué habitaciones van en cada uno.
 // El id queda como estaba en la base (privada, king, matrimonial); lo que se ve es `label`.
 // `extra`: si admite personas adicionales (se cobra el adicional desde la 3.ª).
+// `sameAs`: mientras un período no tenga precios propios para ese tipo, usa los de ese otro
+// (la Habitación 3 se separó de las 1, 2 y 5 en dic 2026: los períodos viejos siguen con su precio).
 export const ROOM_TYPES = [
-  { id: 'privada', label: 'Habitaciones 1, 2, 3 y 5', rooms: ['P1', 'P2', 'P3', 'P5'], extra: true },
+  { id: 'privada', label: 'Habitaciones 1, 2 y 5', rooms: ['P1', 'P2', 'P5'], extra: true },
+  { id: 'hab3', label: 'Habitación 3', rooms: ['P3'], extra: true, sameAs: 'privada' },
   { id: 'king', label: 'Habitación 4', rooms: ['P4'], extra: true },
   { id: 'matrimonial', label: 'Habitación 6', rooms: ['P6'], extra: false },
 ];
@@ -41,11 +44,25 @@ export function periodFor(dateStr, periods = []) {
   return periods.find(isNormal) || null;
 }
 
+// ¿El período tiene precios propios para ese tipo? (no heredados con `sameAs`)
+export function hasOwnPrices(period, typeId) {
+  const own = (period?.precios || {})[typeId];
+  return !!own && (Number(own.entre) > 0 || Number(own.finde) > 0);
+}
+
+// Precios de un tipo en un período { entre, finde, extra }: los suyos o, si no tiene, los de `sameAs`
+export function pricesOf(period, typeId) {
+  const pr = period?.precios || {};
+  if (hasOwnPrices(period, typeId)) return pr[typeId];
+  const t = ROOM_TYPES.find((x) => x.id === typeId);
+  return (t?.sameAs && pr[t.sameAs]) || pr[typeId] || {};
+}
+
 // Precio de una noche para un tipo de habitación: { period, finde, price, extra }
 export function nightPrice(dateStr, typeId, periods = []) {
   const period = periodFor(dateStr, periods);
   const finde = isFindeDow(parseD(dateStr).getDay());
-  const p = (period?.precios || {})[typeId] || {};
+  const p = pricesOf(period, typeId);
   return {
     period,
     finde,
@@ -91,7 +108,7 @@ export function quoteStay(checkIn, checkOut, typeId, guests = 1, periods = []) {
       return;
     }
     // Lun–Mié / Jue–Dom solo si en ese período el precio cambia según el día
-    const pp = (x.period?.precios || {})[typeId] || {};
+    const pp = pricesOf(x.period, typeId);
     const splitDays = Number(pp.entre) !== Number(pp.finde);
     lines.push({
       key,
