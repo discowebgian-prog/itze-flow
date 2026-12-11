@@ -50,6 +50,10 @@ export function rowToRes(item) {
           requiresInvoice: item.solicita_factura === 'true' || item.solicita_factura === true,
           solicita_factura: item.solicita_factura === 'true' || item.solicita_factura === true, // <--- ¡AQUÍ ESTÁ LA COMA QUE FALTABA!
           lista_negra: item.lista_negra === true || item.lista_negra === 'true',
+          // Por qué es no grato, quién y cuándo lo marcó (supabase/lista_negra_motivo.sql)
+          listaNegraMotivo: item.lista_negra_motivo || '',
+          listaNegraPor: item.lista_negra_por || '',
+          listaNegraFecha: item.lista_negra_fecha || null,
           // Reserva de grupo (varias habitaciones de un mismo titular)
           grupoId: item.grupo_id || null,
           grupoTitular: item.grupo_titular === true,

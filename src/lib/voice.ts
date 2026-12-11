@@ -172,8 +172,29 @@ export const SAVED = {
   cobro: (n) => (n > 1 ? `Cobro guardado · ${n} habitaciones` : 'Cobro guardado'),
   late: (hora) => (hora ? `Late check-out guardado · sale a las ${hora}` : 'Late check-out quitado'),
   listaNegra: (on) => (on ? 'Marcado como no grato' : 'Quitado de la lista negra'),
+  motivoNoGrato: 'Motivo guardado',
   restaurada: 'Reserva recuperada de la papelera',
   eliminada: (n) => (n > 1 ? `Grupo eliminado · ${n} habitaciones a la papelera` : 'Reserva enviada a la papelera'),
+};
+
+// ── NO GRATO ──────────────────────────────────────────────────────────────────
+// "Lo marcó Gian el 9 dic 2026" (con lo que haya: sin nombre o sin fecha, lo que falte no se dice)
+export const noGratoQuien = (por, fecha) => {
+  const d = fecha ? new Date(fecha) : null;
+  const dia = d && !isNaN(d.getTime())
+    ? d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Merida' }).replace('.', '')
+    : '';
+  if (por && dia) return `Lo marcó ${por} el ${dia}`;
+  if (por) return `Lo marcó ${por}`;
+  if (dia) return `Marcado el ${dia}`;
+  return '';
+};
+// La reserva "no grato" más útil de una lista: la más reciente que tenga motivo (si ninguna tiene, la más reciente)
+export const noGratoDe = (list) => {
+  const neg = (list || []).filter((r) => r.lista_negra);
+  if (!neg.length) return null;
+  const by = (a, b) => String(b.listaNegraFecha || b.checkIn || '').localeCompare(String(a.listaNegraFecha || a.checkIn || ''));
+  return [...neg].sort(by).find((r) => (r.listaNegraMotivo || '').trim()) || [...neg].sort(by)[0];
 };
 
 // ── ESCÁNER DE DOCUMENTOS ─────────────────────────────────────────────────────

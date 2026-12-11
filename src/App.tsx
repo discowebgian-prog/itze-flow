@@ -174,6 +174,10 @@ export default function AppMejorada() {
           requiresInvoice: item.solicita_factura === 'true' || item.solicita_factura === true,
           solicita_factura: item.solicita_factura === 'true' || item.solicita_factura === true, // <--- ¡AQUÍ ESTÁ LA COMA QUE FALTABA!
           lista_negra: item.lista_negra === true || item.lista_negra === 'true',
+          // Por qué es no grato, quién y cuándo lo marcó (supabase/lista_negra_motivo.sql)
+          listaNegraMotivo: item.lista_negra_motivo || '',
+          listaNegraPor: item.lista_negra_por || '',
+          listaNegraFecha: item.lista_negra_fecha || null,
           // Reserva de grupo (varias habitaciones de un mismo titular)
           grupoId: item.grupo_id || null,
           grupoTitular: item.grupo_titular === true,
@@ -816,22 +820,41 @@ export default function AppMejorada() {
     setRes((prev) => [...prev.filter((x) => x.id !== row.id), back]);
     return true;
   };
-const toggleBlacklist = async (id, currentStatus) => {
-    const newStatus = !currentStatus;
-    const { error } = await rdb.update({ lista_negra: newStatus })
-      .eq('id', id);
-
+// Lista negra. Al marcar se guarda el motivo, quién y cuándo, para que quien cargue más adelante
+  // una reserva de esa persona sepa qué pasó y se lo pueda explicar. Quitar borra todo eso.
+  const toggleBlacklist = async (id, currentStatus, motivo = '') => {
+    const on = !currentStatus;
+    const cambios = on
+      ? { lista_negra: true, lista_negra_motivo: motivo.trim() || null, lista_negra_por: who, lista_negra_fecha: new Date().toISOString() }
+      : { lista_negra: false, lista_negra_motivo: null, lista_negra_por: null, lista_negra_fecha: null };
+    const { error } = await rdb.update(cambios).eq('id', id);
     if (error) {
-      notifyError(error, newStatus ? 'marcar como no grato' : 'quitar de la lista negra');
-      return;
+      notifyError(error, on ? 'marcar como no grato' : 'quitar de la lista negra');
+      return false;
     }
-
-    // 1. Actualiza la lista general de reservas (el fondo y el calendario)
-    setRes(res.map(r => r.id === id ? { ...r, lista_negra: newStatus } : r));
-
-    // 2. ¡EL DETALLE VISUAL! Actualiza el panel abierto para que el botón reaccione al instante
-    setDrawer(prev => prev && prev.id === id ? { ...prev, lista_negra: newStatus } : prev);
-    notify(SAVED.listaNegra(newStatus));
+    const local = {
+      lista_negra: on,
+      listaNegraMotivo: cambios.lista_negra_motivo || '',
+      listaNegraPor: cambios.lista_negra_por || '',
+      listaNegraFecha: cambios.lista_negra_fecha,
+    };
+    setRes((prev) => prev.map((r) => (r.id === id ? { ...r, ...local } : r)));
+    setDrawer((prev) => (prev && prev.id === id ? { ...prev, ...local } : prev));
+    notify(SAVED.listaNegra(on));
+    return true;
+  };
+  // Cambiar solo el motivo (o cargarlo en una marcada antes de que existiera el campo)
+  const saveBlacklistMotivo = async (id, motivo) => {
+    const texto = String(motivo || '').trim();
+    const { error } = await rdb.update({ lista_negra_motivo: texto || null }).eq('id', id);
+    if (error) {
+      notifyError(error, 'guardar el motivo');
+      return false;
+    }
+    setRes((prev) => prev.map((r) => (r.id === id ? { ...r, listaNegraMotivo: texto } : r)));
+    setDrawer((prev) => (prev && prev.id === id ? { ...prev, listaNegraMotivo: texto } : prev));
+    notify(SAVED.motivoNoGrato);
+    return true;
   };
   // Late check-out rápido desde el panel: guarda hora y costo y ajusta el total
   // (resta el costo anterior y suma el nuevo). hora vacía = quitar late check-out.
@@ -1383,6 +1406,7 @@ const toggleBlacklist = async (id, currentStatus) => {
           onUngroup={ungroupRes}
           tarifas={tarifas}
           onToggleBlacklist={toggleBlacklist}
+          onBlacklistMotivo={saveBlacklistMotivo}
           properties={visProps}
           allRes={res}
           guestDecisions={guestDecisions}
