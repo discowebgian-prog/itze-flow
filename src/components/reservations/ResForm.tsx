@@ -14,7 +14,7 @@ import { lastVisitText, birthdayInStay, birthdayText, cleanBirthDate } from '../
 import { findConflicts, calcStayTotal, lateCostOf } from '../../lib/reservations';
 import { freeStayText, nowMerida, pastStartText, CONTAME, notify } from '../../lib/voice';
 import { leerReserva } from '../../lib/reservaTexto';
-import { quoteRoom, pricingMatches, applyQuote } from '../../lib/rates';
+import { quoteRoom, pricingMatches, applyQuote, kidsOf, kidsBonus, EDADES } from '../../lib/rates';
 import { QuoteInfo, money } from './QuoteInfo';
 import { listY, Step, QT_CSS, scrollToStep } from '../Quoter';
 import { stayInfo, stayBadge, suggestGuests } from '../../lib/guests';
@@ -184,7 +184,7 @@ export function ResForm({
     // habitación → { guests, companions, rate, extra, paid }
     const a = {};
     (fromQuote || []).forEach(
-      (r) => (a[r.room] = { guests: r.guests, companions: [], rate: '', extra: '', paid: '', auto: true })
+      (r) => (a[r.room] = { guests: r.guests, companions: r.companions || [], rate: '', extra: '', paid: '', auto: true })
     );
     return a;
   });
@@ -243,12 +243,15 @@ export function ResForm({
   const roomPricing = (id) => {
     const a = alloc[id] || blankAlloc();
     const rate = a.rate !== null && a.rate !== undefined ? a.rate : '';
+    const count = Math.max(0, (a.guests || 1) - 2);
+    // Política de menores: las últimas quedan bonificadas
+    const bonus = kidsBonus(a.guests, kidsOf(a.companions));
     return {
       ...f.pricing,
       ratePerNight: rate,
-      additionals: Array.from({ length: Math.max(0, (a.guests || 1) - 2) }, () => ({
+      additionals: Array.from({ length: count }, (_, i) => ({
         ratePerNight: Number(a.extra) || 0,
-        bonificada: false,
+        bonificada: i >= count - bonus,
       })),
     };
   };
@@ -262,8 +265,8 @@ export function ResForm({
   // Una habitación: en reservas nuevas la tarifa sigue al tarifario hasta que se escribe a mano.
   // Al editar una reserva que ya existe no cambia sola: si el tarifario da distinto, se ofrece usarlo.
   const quote = useMemo(
-    () => (isHostel && f.room && !multiOn ? quoteRoom(f.room, f.checkIn, f.checkOut, f.totalGuests, tarifas) : null),
-    [isHostel, f.room, f.checkIn, f.checkOut, f.totalGuests, tarifas, multiOn]
+    () => (isHostel && f.room && !multiOn ? quoteRoom(f.room, f.checkIn, f.checkOut, f.totalGuests, tarifas, kidsOf(f.companions)) : null),
+    [isHostel, f.room, f.checkIn, f.checkOut, f.totalGuests, tarifas, multiOn, f.companions]
   );
   const quoteOk = !!quote && !quote.missing;
   const quoteMatches = quoteOk && pricingMatches(f.pricing, quote);
@@ -273,9 +276,21 @@ export function ResForm({
   }, [rateAuto, quote, quoteOk, quoteMatches]);
 
   // Varias habitaciones: cada tarjeta con su tipo de habitación
-  const roomQuote = (id) => quoteRoom(id, f.checkIn, f.checkOut, (alloc[id] || blankAlloc()).guests, tarifas);
+  const roomQuote = (id) => {
+    const a = alloc[id] || blankAlloc();
+    return quoteRoom(id, f.checkIn, f.checkOut, a.guests, tarifas, kidsOf(a.companions));
+  };
+  // La bonificación de menores de la tarjeta sale sola de las edades: acá solo cuentan tarifa y adicional
   const cardMatches = (a, q) =>
-    !!q && !q.missing && pricingMatches({ ratePerNight: a.rate, additionals: Array.from({ length: q.extraGuests }, () => ({ ratePerNight: a.extra })) }, q);
+    !!q &&
+    !q.missing &&
+    pricingMatches(
+      {
+        ratePerNight: a.rate,
+        additionals: Array.from({ length: q.extraGuests }, (_, i) => ({ ratePerNight: a.extra, bonificada: i >= q.extraGuests - (q.bonusGuests || 0) })),
+      },
+      q
+    );
   useEffect(() => {
     if (!multiOn) return;
     const changes = {};
@@ -312,7 +327,7 @@ export function ResForm({
         const isMe = m.id === initial.id;
         const pricing = isMe ? f.pricing : m.pricing;
         const guests = isMe ? f.totalGuests : m.totalGuests;
-        const q = quoteRoom(m.room, f.checkIn, f.checkOut, guests, tarifas);
+        const q = quoteRoom(m.room, f.checkIn, f.checkOut, guests, tarifas, kidsOf(isMe ? f.companions : m.companions));
         if (!q || q.missing) return null;
         const late = isMe ? (f.lateCheckout ? Number(f.lateCost) || 0 : 0) : lateCostOf(m);
         const newPricing = applyQuote(pricing, q, guests);
@@ -1924,6 +1939,11 @@ export function ResForm({
           >
             Acompañantes
           </label>
+          {isHostel && f.totalGuests > 2 && (
+            <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4, marginBottom: 8, lineHeight: 1.4 }}>
+              Si viajan menores, marcá su edad: cambia cuántas personas extra se cobran.
+            </div>
+          )}
           {f.companions.map((c, i) => (
             <div
               key={i}
@@ -1946,6 +1966,10 @@ export function ResForm({
               >
                 Acompañante {i + 1}
               </div>
+              <EdadChips
+                value={c.edad || ''}
+                onChange={(edad) => sv('companions', f.companions.map((x, j) => (j === i ? { ...x, edad } : x)))}
+              />
               <input
                 value={c.name}
                 onChange={(e) =>
@@ -2200,6 +2224,8 @@ export function ResForm({
                 <div
                   style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
                   onClick={() => {
+                    // Bonificar a mano es una excepción: la tarifa deja de seguir al tarifario
+                    setRateAuto(false);
                     const ads = [...(f.pricing.additionals || [])];
                     ads[i] = { ...ads[i], bonificada: !ads[i].bonificada };
                     sv('pricing', { ...f.pricing, additionals: ads });
@@ -3102,6 +3128,38 @@ function ChipGroup({ label, value, onChange, options }) {
 }
 
 // ── CAJA SOLO LECTURA (mismo alto que un campo) ──────────────────────────────
+// Edad del acompañante (política de menores): Adulto · 0 a 6 años · 7 años o más
+function EdadChips({ value, onChange }) {
+  return (
+    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+      {EDADES.map((e) => {
+        const on = (value || '') === e.id;
+        return (
+          <button
+            key={e.id || 'adulto'}
+            type="button"
+            onClick={() => onChange(e.id)}
+            style={{
+              minHeight: 32,
+              padding: '0 11px',
+              borderRadius: 999,
+              border: 'none',
+              fontFamily: 'inherit',
+              fontWeight: 600,
+              fontSize: 12.5,
+              cursor: 'pointer',
+              background: on ? 'var(--acc)' : 'var(--fill)',
+              color: on ? '#fff' : 'var(--ink-2)',
+            }}
+          >
+            {e.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function ReadBox({ label, value }) {
   return (
     <div style={{ marginBottom: 12 }}>
@@ -3254,6 +3312,10 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                 style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8, padding: 10, background: 'var(--card)', borderRadius: 'var(--r-field)' }}
               >
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--mut)' }}>Acompañante {i + 1}</div>
+                <EdadChips
+                  value={c.edad || ''}
+                  onChange={(edad) => setA(id, { companions: a.companions.map((x, j) => (j === i ? { ...x, edad } : x)) })}
+                />
                 <input
                   value={c.name}
                   placeholder="Nombre"
@@ -3294,10 +3356,18 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                   onChange={(e) => setA(id, { extra: e.target.value === '' ? '' : Number(e.target.value), auto: false })}
                   style={inputSt}
                 />
-                <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 4 }}>
-                  {a.guests - 2 === 1 ? '1 persona extra' : `${a.guests - 2} personas extra`} (la tarifa incluye 2)
-                  {Number(a.extra) > 0 ? ` · +${currency(Number(a.extra) * (a.guests - 2))} por noche` : ''}
-                </div>
+                {(() => {
+                  const extra = a.guests - 2;
+                  const bonus = kidsBonus(a.guests, kidsOf(a.companions));
+                  const pay = extra - bonus;
+                  return (
+                    <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 4 }}>
+                      {extra === 1 ? '1 persona extra' : `${extra} personas extra`} (la tarifa incluye 2)
+                      {bonus > 0 ? ` · ${bonus === 1 ? '1 menor no paga' : `${bonus} menores no pagan`}` : ''}
+                      {Number(a.extra) > 0 && pay > 0 ? ` · +${currency(Number(a.extra) * pay)} por noche` : ''}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
