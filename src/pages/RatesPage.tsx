@@ -284,7 +284,7 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
           ])}
         </div>
         <div style={{ fontSize: 12.5, color: 'var(--mut)', marginTop: 8, lineHeight: 1.45 }}>
-          Precio por noche para {BASE_GUESTS} personas. “+ Persona” se suma por noche desde la 3.ª. Si cobran lo mismo toda la semana, poné el mismo número en las dos columnas.
+          Precio por noche para {BASE_GUESTS} personas. “+ Persona” se suma por noche desde la 3.ª. Si cobran lo mismo toda la semana, poné el mismo número en las dos columnas. Menores: hasta 2 de 0 a 6 años no pagan “+ Persona”; si todos tienen 7 o más y son 3 o más, uno no paga.
         </div>
 
         {err && <div style={{ marginTop: 10, color: 'var(--red)', fontSize: 12, fontWeight: 700 }}>{err}</div>}
@@ -486,7 +486,9 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
           ) : (
             <div style={{ fontSize: 13, color: 'var(--mut)', padding: '10px 0' }}>Sin tarifa cargada para este día.</div>
           )}
-          <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 8 }}>Precio por noche para {BASE_GUESTS} personas.</div>
+          <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 8 }}>
+            Precio por noche para {BASE_GUESTS} personas. Menores: hasta 2 de 0 a 6 años no pagan la persona extra; si todos tienen 7 o más y son 3 o más, uno no paga.
+          </div>
         </div>
       </div>
     );
