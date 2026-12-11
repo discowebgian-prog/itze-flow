@@ -172,8 +172,29 @@ export const SAVED = {
   cobro: (n) => (n > 1 ? `Cobro guardado · ${n} habitaciones` : 'Cobro guardado'),
   late: (hora) => (hora ? `Late check-out guardado · sale a las ${hora}` : 'Late check-out quitado'),
   listaNegra: (on) => (on ? 'Marcado como no grato' : 'Quitado de la lista negra'),
+  motivoNoGrato: 'Motivo guardado',
   restaurada: 'Reserva recuperada de la papelera',
   eliminada: (n) => (n > 1 ? `Grupo eliminado · ${n} habitaciones a la papelera` : 'Reserva enviada a la papelera'),
+};
+
+// ── NO GRATO ──────────────────────────────────────────────────────────────────
+// "Lo marcó Gian el 9 dic 2026" (con lo que haya: sin nombre o sin fecha, lo que falte no se dice)
+export const noGratoQuien = (por, fecha) => {
+  const d = fecha ? new Date(fecha) : null;
+  const dia = d && !isNaN(d.getTime())
+    ? d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Merida' }).replace('.', '')
+    : '';
+  if (por && dia) return `Lo marcó ${por} el ${dia}`;
+  if (por) return `Lo marcó ${por}`;
+  if (dia) return `Marcado el ${dia}`;
+  return '';
+};
+// La reserva "no grato" más útil de una lista: la más reciente que tenga motivo (si ninguna tiene, la más reciente)
+export const noGratoDe = (list) => {
+  const neg = (list || []).filter((r) => r.lista_negra);
+  if (!neg.length) return null;
+  const by = (a, b) => String(b.listaNegraFecha || b.checkIn || '').localeCompare(String(a.listaNegraFecha || a.checkIn || ''));
+  return [...neg].sort(by).find((r) => (r.listaNegraMotivo || '').trim()) || [...neg].sort(by)[0];
 };
 
 // ── ESCÁNER DE DOCUMENTOS ─────────────────────────────────────────────────────
@@ -597,7 +618,7 @@ export function paxReading({ entre, finde }) {
 export function cobrosReading(c, prev) {
   if (!c || !c.n) return null;
   const frases = [];
-  const PG = { efectivo: 'en efectivo', transferencia: 'por transferencia', debito: 'con débito', credito: 'con crédito', vcc: 'con la VCC de Booking', otro: 'de otra forma' };
+  const PG = { efectivo: 'en efectivo', transferencia: 'por transferencia', debito: 'con débito', credito: 'con crédito', vcc: 'con la VCC de Booking', booking: 'a través de Booking', otro: 'de otra forma' };
   const top = Object.entries(c.pago).filter(([, v]) => v.monto > 0).sort((a, b) => b[1].monto - a[1].monto)[0];
   if (top && c.cobrado > 0) frases.push(`El ${Math.round((top[1].monto / c.cobrado) * 100)}% se cobró ${PG[top[0]]}.`);
   if (c.factura.n) frases.push(`${c.factura.n === 1 ? '1 reserva pidió' : `${c.factura.n} reservas pidieron`} factura (${c.factura.pctIngresos}% de los ingresos).`);

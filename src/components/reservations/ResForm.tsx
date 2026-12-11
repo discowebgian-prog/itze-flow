@@ -12,9 +12,9 @@ import { ROOMS, SOURCES, RS, COUNTRIES, findCountry } from '../../lib/constants'
 import { TODAY, fmt, fmtD, addDays, diffDays, currency, parseD } from '../../lib/dates';
 import { lastVisitText, birthdayInStay, birthdayText, cleanBirthDate } from '../../lib/guestMessages';
 import { findConflicts, calcStayTotal, lateCostOf } from '../../lib/reservations';
-import { freeStayText, nowMerida, pastStartText, CONTAME, notify } from '../../lib/voice';
+import { freeStayText, nowMerida, pastStartText, CONTAME, notify, noGratoQuien, noGratoDe } from '../../lib/voice';
 import { leerReserva } from '../../lib/reservaTexto';
-import { quoteRoom, pricingMatches, applyQuote } from '../../lib/rates';
+import { quoteRoom, pricingMatches, applyQuote, kidsOf, kidsBonus, EDADES } from '../../lib/rates';
 import { QuoteInfo, money } from './QuoteInfo';
 import { listY, Step, QT_CSS, scrollToStep } from '../Quoter';
 import { stayInfo, stayBadge, suggestGuests } from '../../lib/guests';
@@ -25,6 +25,7 @@ import {
   bookerOf,
   hasOwnContact,
   changedFields,
+  PAY_FIELDS,
   sameName,
   splitPaid,
   newGroupId,
@@ -33,6 +34,7 @@ import {
   SHARED_LABELS,
 } from '../../lib/groups';
 import { DocLink } from '../ui/DocLink';
+import { BOOKING_PAGO, bookingPayout, payoutText } from '../../lib/booking';
 import { LatePicker } from './LatePicker';
 import { LATE_COLORS } from '../ui/LateBadge';
 import { GROUP_COLORS } from '../ui/GroupBadge';
@@ -182,7 +184,7 @@ export function ResForm({
     // habitación → { guests, companions, rate, extra, paid }
     const a = {};
     (fromQuote || []).forEach(
-      (r) => (a[r.room] = { guests: r.guests, companions: [], rate: '', extra: '', paid: '', auto: true })
+      (r) => (a[r.room] = { guests: r.guests, companions: r.companions || [], rate: '', extra: '', paid: '', auto: true })
     );
     return a;
   });
@@ -241,12 +243,15 @@ export function ResForm({
   const roomPricing = (id) => {
     const a = alloc[id] || blankAlloc();
     const rate = a.rate !== null && a.rate !== undefined ? a.rate : '';
+    const count = Math.max(0, (a.guests || 1) - 2);
+    // Política de menores: las últimas quedan bonificadas
+    const bonus = kidsBonus(a.guests, kidsOf(a.companions));
     return {
       ...f.pricing,
       ratePerNight: rate,
-      additionals: Array.from({ length: Math.max(0, (a.guests || 1) - 2) }, () => ({
+      additionals: Array.from({ length: count }, (_, i) => ({
         ratePerNight: Number(a.extra) || 0,
-        bonificada: false,
+        bonificada: i >= count - bonus,
       })),
     };
   };
@@ -260,8 +265,8 @@ export function ResForm({
   // Una habitación: en reservas nuevas la tarifa sigue al tarifario hasta que se escribe a mano.
   // Al editar una reserva que ya existe no cambia sola: si el tarifario da distinto, se ofrece usarlo.
   const quote = useMemo(
-    () => (isHostel && f.room && !multiOn ? quoteRoom(f.room, f.checkIn, f.checkOut, f.totalGuests, tarifas) : null),
-    [isHostel, f.room, f.checkIn, f.checkOut, f.totalGuests, tarifas, multiOn]
+    () => (isHostel && f.room && !multiOn ? quoteRoom(f.room, f.checkIn, f.checkOut, f.totalGuests, tarifas, kidsOf(f.companions)) : null),
+    [isHostel, f.room, f.checkIn, f.checkOut, f.totalGuests, tarifas, multiOn, f.companions]
   );
   const quoteOk = !!quote && !quote.missing;
   const quoteMatches = quoteOk && pricingMatches(f.pricing, quote);
@@ -271,9 +276,21 @@ export function ResForm({
   }, [rateAuto, quote, quoteOk, quoteMatches]);
 
   // Varias habitaciones: cada tarjeta con su tipo de habitación
-  const roomQuote = (id) => quoteRoom(id, f.checkIn, f.checkOut, (alloc[id] || blankAlloc()).guests, tarifas);
+  const roomQuote = (id) => {
+    const a = alloc[id] || blankAlloc();
+    return quoteRoom(id, f.checkIn, f.checkOut, a.guests, tarifas, kidsOf(a.companions));
+  };
+  // La bonificación de menores de la tarjeta sale sola de las edades: acá solo cuentan tarifa y adicional
   const cardMatches = (a, q) =>
-    !!q && !q.missing && pricingMatches({ ratePerNight: a.rate, additionals: Array.from({ length: q.extraGuests }, () => ({ ratePerNight: a.extra })) }, q);
+    !!q &&
+    !q.missing &&
+    pricingMatches(
+      {
+        ratePerNight: a.rate,
+        additionals: Array.from({ length: q.extraGuests }, (_, i) => ({ ratePerNight: a.extra, bonificada: i >= q.extraGuests - (q.bonusGuests || 0) })),
+      },
+      q
+    );
   useEffect(() => {
     if (!multiOn) return;
     const changes = {};
@@ -310,7 +327,7 @@ export function ResForm({
         const isMe = m.id === initial.id;
         const pricing = isMe ? f.pricing : m.pricing;
         const guests = isMe ? f.totalGuests : m.totalGuests;
-        const q = quoteRoom(m.room, f.checkIn, f.checkOut, guests, tarifas);
+        const q = quoteRoom(m.room, f.checkIn, f.checkOut, guests, tarifas, kidsOf(isMe ? f.companions : m.companions));
         if (!q || q.missing) return null;
         const late = isMe ? (f.lateCheckout ? Number(f.lateCost) || 0 : 0) : lateCostOf(m);
         const newPricing = applyQuote(pricing, q, guests);
@@ -354,8 +371,6 @@ export function ResForm({
     : isHostel && !f.room
     ? []
     : findConflicts(allRes, f.propertyId, f.room || '', f.checkIn, f.checkOut, initial?.id);
-  // Cómo estaba el pago antes de tildar "VCC cobrada", para poder destildar
-  const vccPrev = useRef(null);
   const [confModal, setConfModal] = useState(null);
   const [pastAsk, setPastAsk] = useState(null); // entrada antes de hoy: pedir OK antes de guardar
   const [isSaving, setIsSaving] = useState(false);
@@ -401,14 +416,15 @@ export function ResForm({
   const minDatePermitida = initial?.checkIn ? initial.checkIn : null;
 
   // ── EL RADAR DE LISTA NEGRA EN VIVO ──
-  const matchBlacklist = allRes.find(r => 
+  // Si la misma persona fue marcada en varias reservas, se muestra la más reciente con motivo
+  const matchBlacklist = noGratoDe(allRes.filter(r => 
     r.lista_negra && 
     r.guestName && 
     f.guestName &&
     r.guestName.toLowerCase().trim() === f.guestName.toLowerCase().trim() && 
     r.guestNationality === f.guestNationality &&
     r.id !== f.id
-  );
+  ));
 
   const setTotalGuests = (n) => {
     sv('totalGuests', n);
@@ -594,17 +610,20 @@ export function ResForm({
       const shared = changedFields(f, initial, SHARED_FIELDS);
       const person = isTitRoom ? changedFields(f, initial, PERSON_FIELDS) : [];
       const followers = members.filter((m) => m.id !== initial.id && !hasOwnContact(m, members));
-      if (shared.length || (person.length && followers.length)) {
-        setScopeAsk({ shared, person: followers.length ? person : [], followers });
+      // El pago siempre pregunta: a veces una sola persona paga por todo el grupo (pedido de Gian)
+      const pay = changedFields(f, initial, PAY_FIELDS).length > 0;
+      if (shared.length || pay || (person.length && followers.length)) {
+        setScopeAsk({ shared, person: followers.length ? person : [], followers, pay });
         return;
       }
     }
     proceed(f);
   };
 
-  // "Todo el grupo": copia los cambios a las otras habitaciones
-  const applyToGroup = () => {
-    const { shared, person, followers } = scopeAsk;
+  // "Todo el grupo": arma cómo quedan esta habitación y las otras con los cambios
+  // (también lo usa la ventana para mostrar cuánto queda pagado en cada habitación)
+  const groupPlan = (scope) => {
+    const { shared, person, followers, pay } = scope;
     const datesChanged = shared.includes('checkIn') || shared.includes('checkOut');
     // Si se corrigen los datos del titular para todo el grupo, también se actualiza "quien reservó"
     const newBooker = person.length ? bookerOf(f) : null;
@@ -620,17 +639,40 @@ export function ResForm({
         if (datesChanged && requoted && requoted[m.id]) n.pricing = requoted[m.id];
         if (datesChanged) n.totalAmount = calcStayTotal(n.pricing, diffDays(n.checkIn, n.checkOut), lateCostOf(m));
         return n;
-      })
-      .filter((n) => {
-        const m = members.find((x) => x.id === n.id);
-        return (
-          changedFields(n, m, [...SHARED_FIELDS, ...PERSON_FIELDS, 'totalAmount']).length > 0 ||
-          !!newBooker ||
-          n.pricing !== m.pricing
-        );
       });
+    let self = newBooker ? { ...f, grupoReservante: newBooker } : f;
+    // Pago para todo el grupo: cada habitación queda con la misma parte de su total que esta
+    // (50% → 50% de cada una; Total → total de cada una). Si en esta se cargó más que su total,
+    // es un pago por todo el grupo y se reparte según lo que cuesta cada habitación.
+    if (pay) {
+      const tot = Number(f.totalAmount) || 0;
+      const paid = Math.max(0, Number(f.paid) || 0);
+      const all = [self, ...also];
+      const totals = all.map((r) => Number(r.totalAmount) || 0);
+      const paids =
+        paid > tot
+          ? splitPaid(paid, totals)
+          : totals.map((t, i) => (i === 0 ? paid : tot > 0 ? Math.min(t, Math.round((t * paid) / tot)) : 0));
+      self = { ...self, paid: paids[0] };
+      also.forEach((n, i) => {
+        n.paid = paids[i + 1];
+        n.paymentMethod = f.paymentMethod;
+      });
+    }
+    return { self, also, newBooker };
+  };
+  const applyToGroup = () => {
+    const { self, also, newBooker } = groupPlan(scopeAsk);
+    const changed = also.filter((n) => {
+      const m = members.find((x) => x.id === n.id);
+      return (
+        changedFields(n, m, [...SHARED_FIELDS, ...PERSON_FIELDS, ...PAY_FIELDS, 'totalAmount']).length > 0 ||
+        !!newBooker ||
+        n.pricing !== m.pricing
+      );
+    });
     setScopeAsk(null);
-    proceed(newBooker ? { ...f, grupoReservante: newBooker } : f, also.length ? { also } : undefined);
+    proceed(self, changed.length ? { also: changed } : undefined);
   };
 
   // ── CONTAME LA RESERVA (texto libre → formulario; solo reservas nuevas) ──
@@ -803,6 +845,26 @@ export function ResForm({
   // el resto (empezando por las fotos del documento, que completan casi todo). Lo que ya apareció no
   // vuelve a esconderse. Al editar se ve todo de una.
   const isNew = !initial?.id;
+  // Tilde "Cobrado por Booking" (reservas de Booking cargadas antes del cambio): cómo estaba el pago, para destildar
+  const bkPrev = useRef(null);
+
+  // ── BOOKING COBRA (dic 2026) ──
+  // Booking le cobra al huésped y transfiere el jueves siguiente a la salida: una reserva nueva
+  // de Booking queda pagada al 100% (forma de pago "Booking") y sigue al total si cambia.
+  // Si se cambia a otro canal, vuelve a sin pago.
+  useEffect(() => {
+    if (!isNew || soloDatos) return;
+    if (f.source === 'Booking') {
+      if (splitPay) setSplitPay(false);
+      if (f.paymentMethod !== BOOKING_PAGO || f.paid !== f.totalAmount)
+        setF((x) => ({ ...x, paid: x.totalAmount, paymentMethod: BOOKING_PAGO }));
+    } else if (f.paymentMethod === BOOKING_PAGO) {
+      setF((x) => ({ ...x, paid: '', paymentMethod: 'efectivo' }));
+    }
+  }, [isNew, soloDatos, f.source, f.totalAmount, f.paymentMethod, splitPay]);
+  // Lo cobra Booking y está todo cubierto: en vez de los botones de cobro, el recuadro de Booking
+  const bookingCobra =
+    f.source === 'Booking' && f.paymentMethod === BOOKING_PAGO && Number(f.paid) >= (Number(f.totalAmount) || 0);
   const picking = !f.checkOut; // entrada tocada, falta la salida: lo de abajo queda atenuado
   const roomsDone =
     nights > 0 && (!isHostel || (multiOn ? selRooms.length > 1 && !!titularRoom : !!f.room));
@@ -1573,6 +1635,11 @@ export function ResForm({
                       </span>
                     )}
                   </div>
+                  {s.blacklisted && (
+                    <div style={{ fontSize: 11.5, color: 'var(--c-991B1B)', fontWeight: 600, marginTop: 2, lineHeight: 1.35 }}>
+                      {s.blacklistReason ? `Qué pasó: ${s.blacklistReason}` : 'No se anotó el motivo.'}
+                    </div>
+                  )}
                   <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 2 }}>
                     {s.visits} {s.visits === 1 ? 'visita' : 'visitas'} · última {fmtD(s.lastStay)}
                     {s.lastRoom ? ` · ${s.lastRoom}` : ''}
@@ -1694,7 +1761,16 @@ export function ResForm({
             {ic('warning', 13)}Alerta de Lista Negra
           </div>
           <div style={{ color: 'var(--c-7F1D1D)', fontSize: 12, marginBottom: 10, lineHeight: 1.4 }}>
-            El sistema detectó un huésped marcado como "No Grato" con el mismo nombre y nacionalidad. Verificá si es la misma persona:
+            Hay un huésped marcado como no grato con el mismo nombre y nacionalidad. Fijate si es la misma persona:
+          </div>
+          <div style={{ background: 'var(--card)', border: '1px solid var(--c-FECACA)', borderRadius: 8, padding: '8px 10px', marginBottom: 10 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--c-991B1B)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Qué pasó</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-7F1D1D)', marginTop: 2, lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>
+              {(matchBlacklist.listaNegraMotivo || '').trim() || 'No se anotó el motivo.'}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--c-B91C1C)', marginTop: 4 }}>
+              {[noGratoQuien(matchBlacklist.listaNegraPor, matchBlacklist.listaNegraFecha), matchBlacklist.checkIn ? `estadía del ${fmtD(matchBlacklist.checkIn)}${matchBlacklist.room ? ` en ${matchBlacklist.room}` : ''}` : ''].filter(Boolean).join(' · ')}
+            </div>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {matchBlacklist.url_ine_frente && (
@@ -1878,6 +1954,11 @@ export function ResForm({
           >
             Acompañantes
           </label>
+          {isHostel && f.totalGuests > 2 && (
+            <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4, marginBottom: 8, lineHeight: 1.4 }}>
+              Si viajan menores, marcá su edad: cambia cuántas personas extra se cobran.
+            </div>
+          )}
           {f.companions.map((c, i) => (
             <div
               key={i}
@@ -1900,6 +1981,10 @@ export function ResForm({
               >
                 Acompañante {i + 1}
               </div>
+              <EdadChips
+                value={c.edad || ''}
+                onChange={(edad) => sv('companions', f.companions.map((x, j) => (j === i ? { ...x, edad } : x)))}
+              />
               <input
                 value={c.name}
                 onChange={(e) =>
@@ -2154,6 +2239,8 @@ export function ResForm({
                 <div
                   style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
                   onClick={() => {
+                    // Bonificar a mano es una excepción: la tarifa deja de seguir al tarifario
+                    setRateAuto(false);
                     const ads = [...(f.pricing.additionals || [])];
                     ads[i] = { ...ads[i], bonificada: !ads[i].bonificada };
                     sv('pricing', { ...f.pricing, additionals: ads });
@@ -2187,7 +2274,34 @@ export function ResForm({
         <hr style={{ border: 'none', borderTop: '1px solid var(--line)', margin: '16px 0 14px' }} />
 
         {/* Sin cargo (noches gratis, total $0): no hay nada que cobrar, solo queda el recuadro violeta */}
-        {!freeStay && (() => {
+        {!freeStay && bookingCobra && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: '12px 14px',
+              marginBottom: 12,
+              background: 'var(--acc-soft)',
+              borderRadius: 'var(--r-item)',
+            }}
+          >
+            <span style={{ color: 'var(--acc)', flexShrink: 0, display: 'flex' }}>
+              <Icon name="card" size={22} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--acc)' }}>
+                Lo cobra Booking · {currency(Number(f.totalAmount) || 0)} + impuestos
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 2, lineHeight: 1.4 }}>
+                {f.checkOut
+                  ? `Booking nos transfiere el total el ${payoutText(bookingPayout(f.checkOut))}. El monto exacto está en Booking; la comisión se le paga aparte.`
+                  : 'Booking nos transfiere el total el jueves siguiente a la salida. El monto exacto está en Booking; la comisión se le paga aparte.'}
+              </div>
+            </div>
+          </div>
+        )}
+        {!freeStay && !bookingCobra && (() => {
           // Botones rápidos de cobro: 50% (redondeado al peso) y Total (100%).
           // El que coincide con lo pagado queda resaltado.
           const totalNum = Number(f.totalAmount) || 0;
@@ -2268,7 +2382,7 @@ export function ResForm({
           );
         })()}
 
-        {isGroupNew && !freeStay && (
+        {isGroupNew && !freeStay && !bookingCobra && (
           <div style={{ margin: '-2px 0 10px' }}>
             <button
               type="button"
@@ -2309,7 +2423,7 @@ export function ResForm({
         )}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 4 }}>
-          {!freeStay && (
+          {!freeStay && !bookingCobra && (
           <div style={{ flex: 1, marginRight: 14 }}>
             <Sel
               label="Forma de pago"
@@ -2320,7 +2434,9 @@ export function ResForm({
                 { value: 'transferencia', label: 'Transferencia' },
                 { value: 'debito', label: 'Débito' },
                 { value: 'credito', label: 'Crédito' },
-                { value: 'vcc', label: 'Tarjeta virtual (VCC)' },
+                // Booking cobra desde dic 2026; la VCC ya no existe (solo se ve en reservas viejas que la tienen)
+                ...(f.source === 'Booking' || f.paymentMethod === BOOKING_PAGO ? [{ value: BOOKING_PAGO, label: 'Booking' }] : []),
+                ...(f.paymentMethod === 'vcc' ? [{ value: 'vcc', label: 'Tarjeta virtual (VCC)' }] : []),
                 { value: 'otro', label: 'Otro' },
               ]}
             />
@@ -2366,71 +2482,54 @@ export function ResForm({
         </div>
       </div>
 
-      {/* VCC de Booking: va con el pago */}
-      {f.source === 'Booking' && (() => {
-        const vccOn = f.paymentMethod === 'vcc';
-        const toggleVcc = () => {
-          if (vccOn) {
-            // Destildar: vuelve a como estaba antes de tildar (o sin pago)
-            const prev = vccPrev.current || { paid: '', paymentMethod: 'efectivo' };
+      {/* Reserva de Booking ya cargada (antes de que Booking cobre): tilde para dar el OK */}
+      {!isNew && f.source === 'Booking' && f.paymentMethod !== 'vcc' && (() => {
+        const on = f.paymentMethod === BOOKING_PAGO;
+        const toggle = () => {
+          if (on) {
+            const prev = bkPrev.current || { paid: initial?.paymentMethod === BOOKING_PAGO ? '' : initial?.paid ?? '', paymentMethod: 'efectivo' };
             setF((x) => ({ ...x, paid: prev.paid, paymentMethod: prev.paymentMethod }));
-            vccPrev.current = null;
+            bkPrev.current = null;
           } else {
-            vccPrev.current = { paid: f.paid, paymentMethod: f.paymentMethod };
-            setF((x) => ({ ...x, paid: x.totalAmount, paymentMethod: 'vcc' }));
-            if (multiOn && splitPay) selRooms.forEach((id) => setA(id, { paid: roomTotal(id) }));
+            bkPrev.current = { paid: f.paid, paymentMethod: f.paymentMethod };
+            setF((x) => ({ ...x, paid: x.totalAmount, paymentMethod: BOOKING_PAGO }));
           }
         };
         return (
           <div
+            onClick={toggle}
             style={{
               marginBottom: 14,
               display: 'flex',
               alignItems: 'center',
               gap: 10,
               padding: '10px 14px',
-              background: vccOn ? 'var(--acc-soft)' : 'var(--inset)',
+              background: on ? 'var(--acc-soft)' : 'var(--inset)',
               borderRadius: 'var(--r-item)',
-              boxShadow: vccOn ? 'inset 0 0 0 1.5px var(--acc)' : 'none',
+              boxShadow: on ? 'inset 0 0 0 1.5px var(--acc)' : 'none',
               cursor: 'pointer',
             }}
-            onClick={toggleVcc}
           >
             <div
               style={{
-                width: 22,
-                height: 22,
-                borderRadius: '50%',
-                border: `2px solid ${vccOn ? 'var(--acc)' : 'var(--handle)'}`,
-                background: vccOn ? 'var(--acc)' : 'var(--card)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
+                border: `2px solid ${on ? 'var(--acc)' : 'var(--handle)'}`,
+                background: on ? 'var(--acc)' : 'var(--card)', color: '#fff',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}
             >
-              {vccOn && <Icon name="tick" size={14} strokeWidth={3} />}
+              {on && <Icon name="tick" size={14} strokeWidth={3} />}
             </div>
             <div>
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  color: vccOn ? 'var(--acc)' : 'var(--ink-2)',
-                }}
-              >
-                Tarjeta virtual cobrada (VCC)
-              </div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: on ? 'var(--acc)' : 'var(--ink-2)' }}>Cobrado por Booking</div>
               <div style={{ fontSize: 11, color: 'var(--mut)' }}>
-                {vccOn
-                  ? 'Queda pagada con la tarjeta virtual de Booking'
-                  : 'Tildalo cuando cobres la tarjeta virtual de Booking'}
+                {on ? 'Queda pagada: la cobra Booking' : 'Revisá en Booking: tildalo si la cobra Booking. Si es una reserva de antes del cambio con saldo pendiente, cobralo como siempre.'}
               </div>
             </div>
           </div>
         );
       })()}
+
       </Step>
       </>)}
 
@@ -2731,6 +2830,12 @@ export function ResForm({
       <AnimatePresence>{scopeAsk && (() => {
         const others = members.filter((m) => m.id !== initial.id);
         const labels = [...new Set(scopeAsk.shared.map((k) => SHARED_LABELS[k]))];
+        if (scopeAsk.pay) labels.push('el pago');
+        // Cómo queda pagado cada habitación si va para todo el grupo
+        const plan = scopeAsk.pay ? groupPlan(scopeAsk) : null;
+        const payRows = plan ? [plan.self, ...plan.also] : [];
+        const payTot = payRows.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0);
+        const payPaid = payRows.reduce((s, r) => s + (Number(r.paid) || 0), 0);
         const datesChanged = scopeAsk.shared.includes('checkIn') || scopeAsk.shared.includes('checkOut');
         // Si las fechas pasan a todo el grupo, ¿alguna otra habitación queda empalmada?
         const otherConf = datesChanged
@@ -2779,6 +2884,25 @@ export function ResForm({
                     </>
                   )}
                 </p>
+                {plan && (
+                  <div style={{ fontSize: 12.5, color: 'var(--ink-2)', background: 'var(--inset)', borderRadius: 12, padding: '10px 12px', marginBottom: 12, lineHeight: 1.5 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 4 }}>Para todo el grupo quedaría pagado:</div>
+                    {payRows.map((r) => (
+                      <div key={r.id || r.room} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <span>{r.room}</span>
+                        <span>
+                          <b>{currency(Number(r.paid) || 0)}</b> de {currency(Number(r.totalAmount) || 0)}
+                        </span>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderTop: '.5px solid var(--line)', marginTop: 4, paddingTop: 4, fontWeight: 700 }}>
+                      <span>Grupo</span>
+                      <span>
+                        {currency(payPaid)} de {currency(payTot)}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 {datesChanged && (
                   <p style={{ fontSize: 11.5, color: 'var(--mut)', margin: '0 0 12px' }}>
                     Con las fechas nuevas, cada habitación recalcula su total con su tarifa
@@ -3019,6 +3143,38 @@ function ChipGroup({ label, value, onChange, options }) {
 }
 
 // ── CAJA SOLO LECTURA (mismo alto que un campo) ──────────────────────────────
+// Edad del acompañante (política de menores): Adulto · 0 a 6 años · 7 años o más
+function EdadChips({ value, onChange }) {
+  return (
+    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+      {EDADES.map((e) => {
+        const on = (value || '') === e.id;
+        return (
+          <button
+            key={e.id || 'adulto'}
+            type="button"
+            onClick={() => onChange(e.id)}
+            style={{
+              minHeight: 32,
+              padding: '0 11px',
+              borderRadius: 999,
+              border: 'none',
+              fontFamily: 'inherit',
+              fontWeight: 600,
+              fontSize: 12.5,
+              cursor: 'pointer',
+              background: on ? 'var(--acc)' : 'var(--fill)',
+              color: on ? '#fff' : 'var(--ink-2)',
+            }}
+          >
+            {e.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function ReadBox({ label, value }) {
   return (
     <div style={{ marginBottom: 12 }}>
@@ -3171,6 +3327,10 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                 style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8, padding: 10, background: 'var(--card)', borderRadius: 'var(--r-field)' }}
               >
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--mut)' }}>Acompañante {i + 1}</div>
+                <EdadChips
+                  value={c.edad || ''}
+                  onChange={(edad) => setA(id, { companions: a.companions.map((x, j) => (j === i ? { ...x, edad } : x)) })}
+                />
                 <input
                   value={c.name}
                   placeholder="Nombre"
@@ -3211,10 +3371,18 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                   onChange={(e) => setA(id, { extra: e.target.value === '' ? '' : Number(e.target.value), auto: false })}
                   style={inputSt}
                 />
-                <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 4 }}>
-                  {a.guests - 2 === 1 ? '1 persona extra' : `${a.guests - 2} personas extra`} (la tarifa incluye 2)
-                  {Number(a.extra) > 0 ? ` · +${currency(Number(a.extra) * (a.guests - 2))} por noche` : ''}
-                </div>
+                {(() => {
+                  const extra = a.guests - 2;
+                  const bonus = kidsBonus(a.guests, kidsOf(a.companions));
+                  const pay = extra - bonus;
+                  return (
+                    <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 4 }}>
+                      {extra === 1 ? '1 persona extra' : `${extra} personas extra`} (la tarifa incluye 2)
+                      {bonus > 0 ? ` · ${bonus === 1 ? '1 menor no paga' : `${bonus} menores no pagan`}` : ''}
+                      {Number(a.extra) > 0 && pay > 0 ? ` · +${currency(Number(a.extra) * pay)} por noche` : ''}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, useDragControls } from 'motion/react';
 import { FADE, SPRING_SHEET, shouldClose, dragStartOk } from '../ui/Motion';
 import { Badge } from '../ui/Badge';
-import { Icon } from '../ui/Icon';
+import { Icon, ic } from '../ui/Icon';
 import { srcLabel, srcColor, BLOCK_COLORS, ROOMS } from '../../lib/constants';
 import { fmtD, fmtDT, diffDays, currency, fmt, addDays } from '../../lib/dates';
 import { waLink, stayInfo, stayBadge, guestKey, makeResolver } from '../../lib/guests';
@@ -13,11 +13,77 @@ import { DocLink } from '../ui/DocLink';
 import { LATE_COLORS } from '../ui/LateBadge';
 import { LatePicker } from './LatePicker';
 import { lateHour, lateCostOf, findConflicts, calcStayTotal, isFreeStay } from '../../lib/reservations';
-import { freeStayText } from '../../lib/voice';
-import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf } from '../../lib/groups';
+import { freeStayText, noGratoQuien } from '../../lib/voice';
+import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf, splitPaid } from '../../lib/groups';
 import { GROUP_COLORS } from '../ui/GroupBadge';
 import { quoteRoom, pricingMatches } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
+import { cobraBooking, bookingPayout, payoutText } from '../../lib/booking';
+
+// ── NO GRATO ──────────────────────────────────────────────────────────────────
+// Recuadro rojo del panel con el motivo: así quien abra la reserva sabe qué pasó y se lo puede explicar.
+// Los dueños lo cambian con el lápiz (o lo cargan en las marcadas antes de que existiera el campo).
+function NoGratoBox({ res, onSave }) {
+  const [edit, setEdit] = useState(false);
+  const [txt, setTxt] = useState(res.listaNegraMotivo || '');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setEdit(false), [res.id]);
+  const motivo = (res.listaNegraMotivo || '').trim();
+  const quien = noGratoQuien(res.listaNegraPor, res.listaNegraFecha);
+  const save = async () => {
+    if (!onSave || saving || !txt.trim()) return;
+    setSaving(true);
+    const ok = await onSave(res.id, txt.trim());
+    setSaving(false);
+    if (ok) setEdit(false);
+  };
+  return (
+    <div className="pop-in" style={{ background: 'var(--c-FEF2F2)', border: '1px solid var(--c-FECACA)', borderRadius: 16, padding: '10px 14px', marginBottom: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ flex: 1, fontSize: 11, fontWeight: 800, color: 'var(--c-991B1B)', textTransform: 'uppercase', letterSpacing: 0.4, display: 'flex', alignItems: 'center', gap: 5 }}>
+          <Icon name="warning" size={13} /> Por qué es no grato
+        </span>
+        {onSave && !edit && (
+          <button type="button" className="tap" onClick={() => { setTxt(res.listaNegraMotivo || ''); setEdit(true); }}
+            style={{ border: 'none', background: 'none', color: 'var(--c-DC2626)', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', padding: '4px 0', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <Icon name="edit" size={14} />{motivo ? 'Cambiar' : 'Escribir'}
+          </button>
+        )}
+      </div>
+      {edit ? (
+        <>
+          <MotivoField value={txt} onChange={setTxt} />
+          <div style={{ display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' }}>
+            <button type="button" className="tap" onClick={() => setEdit(false)} style={sheetBtn('var(--fill)', 'var(--ink)')}>Cancelar</button>
+            <button type="button" className="tap" onClick={save} disabled={saving || !txt.trim()}
+              style={{ ...sheetBtn('var(--c-DC2626)', '#fff'), opacity: txt.trim() ? 1 : 0.5 }}>{saving ? 'Guardando…' : 'Guardar'}</button>
+          </div>
+        </>
+      ) : motivo ? (
+        <div style={{ marginTop: 4, fontSize: 14, color: 'var(--c-7F1D1D)', fontWeight: 600, lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>{motivo}</div>
+      ) : (
+        <div style={{ marginTop: 4, fontSize: 13, color: 'var(--c-991B1B)' }}>
+          No se anotó qué pasó.{onSave ? ' Tocá Escribir para dejarlo anotado.' : ''}
+        </div>
+      )}
+      {quien && !edit && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--c-B91C1C)', opacity: 0.85 }}>{quien}</div>}
+    </div>
+  );
+}
+// Campo del motivo (el mismo al marcar y al cambiarlo)
+function MotivoField({ value, onChange }) {
+  return (
+    <>
+      <textarea autoFocus value={value} onChange={(e) => onChange(e.target.value)} rows={3}
+        placeholder="Ej. Rompió la cerradura de la habitación 3 y no quiso pagarla"
+        style={{ width: '100%', marginTop: 8, padding: '10px 12px', border: '1px solid var(--c-FECACA)', borderRadius: 'var(--r-field)', background: 'var(--card)', color: 'var(--ink)', fontSize: 14, fontFamily: 'inherit', outline: 'none', resize: 'vertical', boxSizing: 'border-box' }} />
+      <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 4, lineHeight: 1.35 }}>
+        Lo va a ver quien cargue una reserva de esta persona más adelante, para saber qué pasó y poder explicárselo.
+      </div>
+    </>
+  );
+}
+const sheetBtn = (bg, col) => ({ border: 'none', borderRadius: 10, padding: '8px 14px', minHeight: 36, background: bg, color: col, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' });
 
 // ── DRAWER ────────────────────────────────────────────────────────────────────
 // Recuadro "Nota para el equipo" del panel: se lee y se cambia con el lápiz, sin abrir Editar.
@@ -72,6 +138,7 @@ export function ResDrawer({
   onEdit,
   onDelete,
   onToggleBlacklist,
+  onBlacklistMotivo = null, // (id, motivo) => Promise<boolean>: cambiar el motivo de no grato
   properties,
   allRes,
   guestDecisions = [],
@@ -90,7 +157,12 @@ export function ResDrawer({
   const drag = useDragControls(); // gesto para cerrar arrastrando (ver la hoja más abajo)
   // "No grato" es un caso raro: enlace chico al pie y pide confirmar antes de marcar
   const [askBlacklist, setAskBlacklist] = useState(false);
-  useEffect(() => setAskBlacklist(false), [res?.id]);
+  const [blMotivo, setBlMotivo] = useState(''); // qué pasó (obligatorio para marcar)
+  const [blSaving, setBlSaving] = useState(false);
+  useEffect(() => {
+    setAskBlacklist(false);
+    setBlMotivo('');
+  }, [res?.id]);
   // Late check-out rápido (se pide mucho durante la estancia)
   const [lateEdit, setLateEdit] = useState(false);
   const [lh, setLh] = useState('');
@@ -177,18 +249,40 @@ export function ResDrawer({
   const [payMethod, setPayMethod] = useState('efectivo');
   const [paySaving, setPaySaving] = useState(false);
   useEffect(() => setPayMode(null), [res?.id]);
+  // Totales del grupo (para "Hasta 50%" / "Total" del grupo)
+  const groupTotal = members.reduce((s, m) => s + (Number(m.totalAmount) || 0), 0);
+  const groupPaid = members.reduce((s, m) => s + (Number(m.paid) || 0), 0);
+  // Reparte lo que se cobra ahora entre las habitaciones que deben, según el saldo de cada una
+  // (la del titular primero: ahí va el redondeo). Ninguna queda pagando más que su total.
+  const groupPagos = (target, method) => {
+    const owing = [...members]
+      .sort((a, b) => (b.grupoTitular ? 1 : 0) - (a.grupoTitular ? 1 : 0))
+      .filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
+    let left = Math.max(0, Math.min(target - groupPaid, groupSaldo));
+    if (!owing.length || left <= 0) return [];
+    const debts = owing.map((m) => (Number(m.totalAmount) || 0) - (Number(m.paid) || 0));
+    const parts = splitPaid(left, debts).map((x, i) => Math.min(x, debts[i]));
+    // Si el redondeo dejó algo sin ubicar, va a la siguiente que todavía deba
+    let rest = left - parts.reduce((a, b) => a + b, 0);
+    for (let i = 0; rest > 0 && i < parts.length; i++) {
+      const add = Math.min(rest, debts[i] - parts[i]);
+      parts[i] += add;
+      rest -= add;
+    }
+    return owing
+      .map((m, i) => ({ id: m.id, room: m.room, add: parts[i], paid: (Number(m.paid) || 0) + parts[i], paymentMethod: method }))
+      .filter((x) => x.add > 0);
+  };
   const openPay = (mode) => {
     setPayMode(mode);
-    setPayTarget(Number(res.totalAmount) || 0);
-    setPayMethod(res.paymentMethod && res.paymentMethod !== 'vcc' ? res.paymentMethod : 'efectivo');
+    setPayTarget(mode === 'group' ? groupTotal : Number(res.totalAmount) || 0);
+    setPayMethod(res.paymentMethod && !['vcc', 'booking'].includes(res.paymentMethod) ? res.paymentMethod : 'efectivo');
   };
   const savePay = async () => {
     if (!onPay || paySaving) return;
     const pagos =
       payMode === 'group'
-        ? members
-            .filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0))
-            .map((m) => ({ id: m.id, paid: Number(m.totalAmount) || 0, paymentMethod: payMethod }))
+        ? groupPagos(payTarget, payMethod).map(({ id, paid, paymentMethod }) => ({ id, paid, paymentMethod }))
         : [{ id: res.id, paid: payTarget, paymentMethod: payMethod }];
     if (!pagos.length) return setPayMode(null);
     setPaySaving(true);
@@ -213,6 +307,7 @@ export function ResDrawer({
     debito: 'Débito',
     credito: 'Crédito',
     vcc: 'Tarjeta virtual (VCC)',
+    booking: 'Booking',
     otro: 'Otro',
   };
 
@@ -494,6 +589,7 @@ export function ResDrawer({
               </div>
             </div>
           </div>
+          {res.lista_negra && <NoGratoBox res={res} onSave={equipo ? null : onBlacklistMotivo} />}
           {(stayLine || bday) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -4, marginBottom: 12 }}>
               {stayLine && (
@@ -1075,6 +1171,11 @@ export function ResDrawer({
                   {saldo < 0 ? `Pagó de más ${currency(-saldo)}` : 'Saldo $0'}
                   {res.paymentMethod ? ` · ${pmLabel[res.paymentMethod] || res.paymentMethod}` : ''}
                 </div>
+                {cobraBooking(res) && res.status !== 'cancelada' && (
+                  <div style={{ fontSize: 11, color: 'var(--c-6B7280)', marginTop: 1 }}>
+                    Booking nos transfiere el {payoutText(bookingPayout(res.checkOut))}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -1132,26 +1233,48 @@ export function ResDrawer({
             </div>
           </div>
           )}
+          {/* Booking cargada antes del cambio: casilla (vacía) para marcarla como cobrada por Booking */}
+          {res.source === 'Booking' && !['booking', 'vcc'].includes(res.paymentMethod) && saldo > 0 && res.status !== 'cancelada' && !payMode && (
+            <div
+              role={onPay ? 'button' : undefined}
+              onClick={onPay ? () => onPay([{ id: res.id, paid: Number(res.totalAmount) || 0, paymentMethod: 'booking' }]) : undefined}
+              style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: 'var(--card)', boxShadow: 'inset 0 0 0 1.5px var(--line)', borderRadius: 14, padding: '10px 12px', marginBottom: 10, cursor: onPay ? 'pointer' : 'default' }}
+            >
+              {onPay && (
+                <span style={{ width: 22, height: 22, borderRadius: '50%', border: '2px solid var(--handle)', background: 'var(--card)', flexShrink: 0, marginTop: 1 }} />
+              )}
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>
+                  {onPay ? 'Marcar como cobrada por Booking' : 'Revisar el pago en Booking'}
+                </span>
+                <span style={{ display: 'block', fontSize: 12, color: 'var(--mut)', lineHeight: 1.4, marginTop: 2 }}>
+                  Revisá en Booking si esta reserva la cobra Booking. Si es una reserva de antes del cambio, el saldo pendiente se cobra acá, como siempre.
+                </span>
+              </span>
+            </div>
+          )}
           {payMode && (() => {
             const total = Number(res.totalAmount) || 0;
             const paid = Number(res.paid) || 0;
             const half = Math.round(total / 2);
             const isGroupPay = payMode === 'group';
             const owing = members.filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
-            const cobra = isGroupPay ? groupSaldo : Math.max(0, payTarget - paid);
+            const gHalf = Math.round(groupTotal / 2);
+            const gPlan = isGroupPay ? groupPagos(payTarget, payMethod) : [];
+            const cobra = isGroupPay ? gPlan.reduce((s, x) => s + x.add, 0) : Math.max(0, payTarget - paid);
+            const quick = isGroupPay
+              ? [...(groupPaid < gHalf ? [{ k: 'Hasta 50%', v: gHalf }] : []), { k: 'Total', v: groupTotal }]
+              : [...(paid < half ? [{ k: 'Hasta 50%', v: half }] : []), { k: 'Total', v: total }];
             return (
               <div style={{ background: 'var(--c-F0FDF4)', border: '1.5px solid var(--c-A7F3D0)', borderRadius: 16, padding: 12, marginBottom: 10 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>
                   {isGroupPay
-                    ? `Cobrar saldo del grupo (${owing.map((m) => m.room).join(', ')})`
+                    ? `Cobrar al grupo (${owing.map((m) => m.room).join(', ')})`
                     : `Cobrar ${res.room}`}
                 </div>
-                {!isGroupPay && (
+                {(
                   <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                    {[
-                      ...(paid < half ? [{ k: 'Hasta 50%', v: half }] : []),
-                      { k: 'Total', v: total },
-                    ].map((q) => (
+                    {quick.map((q) => (
                       <button
                         key={q.k}
                         type="button"
@@ -1171,6 +1294,11 @@ export function ResDrawer({
                     ))}
                   </div>
                 )}
+                {isGroupPay && gPlan.length > 0 && (
+                  <div style={{ fontSize: 11.5, color: 'var(--c-065F46)', marginBottom: 8, lineHeight: 1.45 }}>
+                    {gPlan.map((x) => `${x.room} ${currency(x.add)}`).join(' · ')}
+                  </div>
+                )}
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
                   <span style={{ fontSize: 12, color: 'var(--c-374151)', flex: 1 }}>
                     Cobra ahora <b>{currency(cobra)}</b>
@@ -1181,7 +1309,7 @@ export function ResDrawer({
                     style={{ padding: '7px 8px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 12, background: 'var(--card)' }}
                   >
                     {Object.entries(pmLabel)
-                      .filter(([k]) => k !== 'vcc')
+                      .filter(([k]) => k !== 'vcc' && k !== 'booking')
                       .map(([k, l]) => (
                         <option key={k} value={k}>
                           {l}
@@ -1240,7 +1368,7 @@ export function ResDrawer({
                   onClick={() => openPay('group')}
                   style={{ ...mainBtn, minHeight: 34, padding: '4px 14px', fontSize: 12, background: GROUP_COLORS.solid, color: '#fff', whiteSpace: 'nowrap' }}
                 >
-                  <Icon name="link" size={16} />Cobrar saldo del grupo
+                  <Icon name="link" size={16} />Cobrar al grupo
                 </button>
               )}
             </div>
@@ -1577,25 +1705,31 @@ export function ResDrawer({
               </button>
             </div>
           ) : askBlacklist ? (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, fontSize: 11, color: 'var(--c-6B7280)', marginTop: 4 }}>
-              <span>¿Marcar como no grato?</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setAskBlacklist(false);
-                  onToggleBlacklist(res.id, false);
-                }}
-                style={{ ...blLink('var(--c-DC2626)'), fontWeight: 800, padding: 0 }}
-              >
-                Sí, marcar
-              </button>
-              <button
-                type="button"
-                onClick={() => setAskBlacklist(false)}
-                style={{ ...blLink('var(--c-6B7280)'), padding: 0 }}
-              >
-                Cancelar
-              </button>
+            <div className="pop-in" style={{ background: 'var(--c-FEF2F2)', border: '1px solid var(--c-FECACA)', borderRadius: 16, padding: '10px 14px', marginTop: 4 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--c-991B1B)' }}>¿Qué pasó con {res.guestName || 'esta persona'}?</div>
+              <MotivoField value={blMotivo} onChange={setBlMotivo} />
+              <div style={{ display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                <button type="button" className="tap" onClick={() => { setAskBlacklist(false); setBlMotivo(''); }} style={sheetBtn('var(--fill)', 'var(--ink)')}>
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="tap"
+                  disabled={!blMotivo.trim() || blSaving}
+                  onClick={async () => {
+                    setBlSaving(true);
+                    const ok = await onToggleBlacklist(res.id, false, blMotivo.trim());
+                    setBlSaving(false);
+                    if (ok !== false) {
+                      setAskBlacklist(false);
+                      setBlMotivo('');
+                    }
+                  }}
+                  style={{ ...sheetBtn('var(--c-DC2626)', '#fff'), opacity: blMotivo.trim() ? 1 : 0.5 }}
+                >
+                  {blSaving ? 'Guardando…' : 'Marcar como no grato'}
+                </button>
+              </div>
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
@@ -1723,7 +1857,7 @@ function EquipoSaldo({ res, onCobrar, pmLabel }) {
               style={{ padding: '8px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 13, background: 'var(--card)' }}
             >
               {Object.entries(pmLabel)
-                .filter(([k]) => k !== 'vcc')
+                .filter(([k]) => k !== 'vcc' && k !== 'booking')
                 .map(([k, l]) => (
                   <option key={k} value={k}>{l}</option>
                 ))}

@@ -206,7 +206,7 @@ const nightsLabelEn = (from, to) => {
 };
 
 // Igual que el de español: sin saludo y termina en los precios; aclara que son pesos mexicanos.
-export function quoteMessageEn({ checkIn, checkOut, guests, items, total }) {
+export function quoteMessageEn({ checkIn, checkOut, guests, items, total, kidsFree = 0 }) {
   const n = diffDays(checkIn, checkOut);
   const lines = [`For ${guestsEn(guests)}, check-in ${dayEn(checkIn)} and check-out ${dayEn(checkOut)} (${nightsEn(n)}):`];
   // Habitaciones iguales (mismas camas, personas y precio) van juntas, igual que en español
@@ -225,6 +225,7 @@ export function quoteMessageEn({ checkIn, checkOut, guests, items, total }) {
         : `• ${count} rooms with ${desc} (${guestsEn(it.guests)} each)${tramo}: ${moneyEn(it.total)} each`
     );
   });
+  if (kidsFree > 0) lines.push(kidsFree === 1 ? 'Includes 1 child free of charge.' : `Includes ${kidsFree} children free of charge.`);
   if (items.length > 1 || guests > 1) {
     lines.push(`Total: ${moneyEn(total)}${guests > 1 ? ` (${moneyEn(total / guests)} per person)` : ''}`);
     lines.push(`Average per person per night: ${moneyEn(total / guests / n)}`);

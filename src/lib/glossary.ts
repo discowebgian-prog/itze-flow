@@ -130,10 +130,10 @@ export const GLOSSARY = {
     title: 'Segmentación física',
     sub: 'Cómo rinde cada tipo de habitación',
     what:
-      'La ocupación (%) y el RevPAR ($) de cada grupo de habitaciones por separado: las Habitaciones 1, 2, 3 y 5, la Habitación 4 y la Habitación 6.',
+      'La ocupación (%) y el RevPAR ($) de cada grupo de habitaciones por separado: las Habitaciones 1, 2 y 5, la Habitación 3, la Habitación 4 y la Habitación 6.',
     how: 'Igual que el RevPAR general, pero solo con las noches y los ingresos de ese tipo de habitación.',
     example:
-      'Si la Habitación 6 tiene 80% de ocupación y las 1, 2, 3 y 5 tienen 40%, la 6 se vende sola y las grandes necesitan ayuda.',
+      'Si la Habitación 6 tiene 80% de ocupación y las 1, 2 y 5 tienen 40%, la 6 se vende sola y las grandes necesitan ayuda.',
     use: [
       'Un tipo con mucha ocupación puede aguantar una suba de precio.',
       'Un tipo con poca ocupación pide promo, mejores fotos o venderlo para grupos.',

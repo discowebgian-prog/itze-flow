@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { ROOMS, ROOM_DESC, ROOM_BEDS } from '../lib/constants';
-import { roomTypeOf, quoteStay } from '../lib/rates';
+import { roomTypeOf, quoteStay, spreadKids, companionsWithKids } from '../lib/rates';
 import { findConflicts } from '../lib/reservations';
 import { TODAY, fmt, addDays, parseD, diffDays, currency, DAYS } from '../lib/dates';
 import { RangeCalendar } from './ui/RangeCalendar';
@@ -57,7 +57,7 @@ export const HOSTEL_CAPACITY = ROOMS.reduce((s, r) => s + r.maxGuests, 0);
 
 // Texto para WhatsApp: termina en los precios (la charla sigue según venga)
 // items con nightsLabel (cambio de habitación): "• Habitación con … (3 personas), las noches del vie 27 y sáb 28 de nov: $X"
-export function quoteMessage({ checkIn, checkOut, guests, items, total }) {
+export function quoteMessage({ checkIn, checkOut, guests, items, total, kidsFree = 0 }) {
   const n = diffDays(checkIn, checkOut);
   // Sin saludo: es un insert en una charla que ya empezó
   const lines = [`Para ${personas(guests)}, ${entradaSalida(checkIn, checkOut)} (${noches(n)}):`];
@@ -76,6 +76,7 @@ export function quoteMessage({ checkIn, checkOut, guests, items, total }) {
         : `• ${count} habitaciones con ${it.desc} (${personas(it.guests)} c/u)${it.nightsLabel ? `, ${it.nightsLabel}` : ''}: ${msgMoney(it.total)} c/u`
     )
   );
+  if (kidsFree > 0) lines.push(kidsFree === 1 ? 'Incluye 1 menor sin cargo.' : `Incluye ${kidsFree} menores sin cargo.`);
   if (items.length > 1 || guests > 1) {
     lines.push(`Total: ${msgMoney(total)}${guests > 1 ? ` (${msgMoney(total / guests)} por persona)` : ''}`);
     lines.push(`Promedio por persona por noche: ${msgMoney(total / guests / n)}`);
@@ -136,6 +137,17 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const [checkIn, setCheckIn] = useState(full0 ? initialIn : '');
   const [checkOut, setCheckOut] = useState(full0 ? initialOut : '');
   const [guests, setGuests] = useState(0); // 0 = todavía no eligieron (las habitaciones aparecen al elegir)
+  // Menores (política del 11 dic 2026): de 0 a 6 años y de 7 o más. Siempre queda al menos un adulto.
+  const [chicos, setChicos] = useState(0);
+  const [grandes, setGrandes] = useState(0);
+  const maxKids = Math.max(0, guests - 1);
+  useEffect(() => {
+    if (chicos + grandes <= maxKids) return;
+    const ch = Math.min(chicos, maxKids);
+    setChicos(ch);
+    setGrandes(Math.min(grandes, maxKids - ch));
+  }, [maxKids]);
+  const kids = { chicos, grandes };
   const [share, setShare] = useState(null); // ¿pueden compartir cama? null = sin responder
   const [sofa, setSofa] = useState(null); // ¿quieren usar el sofá cama? null = sin responder
   const [dist, setDist] = useState({}); // habitación → personas
@@ -208,17 +220,26 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const placed = Object.values(distFree).reduce((s, v) => s + v, 0);
   const left = guests - placed;
 
-  const mkItem = (room, g, ci, co, nightsLabel = '') => {
+  const mkItem = (room, g, ci, co, nightsLabel = '', k = null) => {
     const t = roomTypeOf(room);
-    const q = t ? quoteStay(ci, co, t.id, g, tarifas) : null;
-    return { key: room + ci, room, desc: ROOM_DESC[room] || room, guests: g, q, total: q && !q.missing ? q.total : null, from: ci, to: co, nightsLabel };
+    const q = t ? quoteStay(ci, co, t.id, g, tarifas, k) : null;
+    return { key: room + ci, room, desc: ROOM_DESC[room] || room, guests: g, kids: k, q, total: q && !q.missing ? q.total : null, from: ci, to: co, nightsLabel };
   };
+  // Menores repartidos entre las habitaciones (con cambio de habitación, los que se mudan van en cada tramo)
+  const distRooms = ROOMS.filter((r) => distFree[r.id]);
+  const kidsFixed = planActive
+    ? spreadKids([...plan.fixed, { guests: plan.moving }], kids)
+    : spreadKids(distRooms.map((r) => ({ guests: distFree[r.id] })), kids);
   const items = planActive
     ? [
-        ...plan.fixed.map((f) => mkItem(f.room, f.guests, checkIn, checkOut)),
-        ...plan.segs.map((sg) => mkItem(sg.room, plan.moving, sg.from, sg.to, nightsText(sg.nights))),
+        ...plan.fixed.map((f, i) => mkItem(f.room, f.guests, checkIn, checkOut, '', kidsFixed[i])),
+        ...plan.segs.map((sg) => mkItem(sg.room, plan.moving, sg.from, sg.to, nightsText(sg.nights), kidsFixed[plan.fixed.length])),
       ]
-    : ROOMS.filter((r) => distFree[r.id]).map((r) => mkItem(r.id, distFree[r.id], checkIn, checkOut));
+    : distRooms.map((r, i) => mkItem(r.id, distFree[r.id], checkIn, checkOut, '', kidsFixed[i]));
+  // Menores sin cargo (los que se mudan cuentan una vez)
+  const kidsFree = items
+    .filter((it, i) => !(planActive && i > plan.fixed.length))
+    .reduce((s, it) => s + (it.q && !it.q.missing ? it.q.bonusGuests || 0 : 0), 0);
   const missingPrice = items.some((it) => it.total === null);
   const total = items.reduce((s, it) => s + (it.total || 0), 0);
   const done = n > 0 && (planActive || left === 0) && items.length > 0 && !missingPrice;
@@ -257,8 +278,8 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
     if (!planActive) {
       return [
         {
-          initial: { propertyId: 'hostel', checkIn, checkOut, room: items[0].room, totalGuests: items[0].guests },
-          rooms: items.length > 1 ? items.map((it) => ({ room: it.room, guests: it.guests })) : null,
+          initial: { propertyId: 'hostel', checkIn, checkOut, room: items[0].room, totalGuests: items[0].guests, companions: companionsWithKids(items[0].guests, items[0].kids) },
+          rooms: items.length > 1 ? items.map((it) => ({ room: it.room, guests: it.guests, companions: companionsWithKids(it.guests, it.kids) })) : null,
         },
       ];
     }
@@ -266,12 +287,12 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
     const q = [];
     if (plan.fixed.length)
       q.push({
-        initial: { propertyId: 'hostel', checkIn, checkOut, room: plan.fixed[0].room, totalGuests: plan.fixed[0].guests, notes },
-        rooms: plan.fixed.length > 1 ? plan.fixed : null,
+        initial: { propertyId: 'hostel', checkIn, checkOut, room: plan.fixed[0].room, totalGuests: plan.fixed[0].guests, companions: companionsWithKids(plan.fixed[0].guests, kidsFixed[0]), notes },
+        rooms: plan.fixed.length > 1 ? plan.fixed.map((f, i) => ({ ...f, companions: companionsWithKids(f.guests, kidsFixed[i]) })) : null,
       });
     plan.segs.forEach((sg) =>
       q.push({
-        initial: { propertyId: 'hostel', checkIn: sg.from, checkOut: sg.to, room: sg.room, totalGuests: plan.moving, notes },
+        initial: { propertyId: 'hostel', checkIn: sg.from, checkOut: sg.to, room: sg.room, totalGuests: plan.moving, companions: companionsWithKids(plan.moving, kidsFixed[plan.fixed.length]), notes },
         rooms: null,
       })
     );
@@ -282,7 +303,13 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   // (así quedan libres las grandes para grupos); si ninguna alcanza, la más grande. Empate: la más barata.
   const priceFor = (room, g) => {
     const t = roomTypeOf(room);
-    const q = t ? quoteStay(checkIn, checkOut, t.id, g, tarifas) : null;
+    // Con menores: los que quedan sin ubicar, como si fueran en esta habitación
+    const yaUbicados = spreadKids(distRooms.map((r) => ({ guests: distFree[r.id] })), kids).reduce(
+      (k, x) => ({ chicos: k.chicos - x.chicos, grandes: k.grandes - x.grandes }),
+      kids
+    );
+    const k = distFree[room] ? kidsFixed[distRooms.findIndex((r) => r.id === room)] : spreadKids([{ guests: g }], yaUbicados)[0];
+    const q = t ? quoteStay(checkIn, checkOut, t.id, g, tarifas, k) : null;
     return q && !q.missing ? q.total : null;
   };
   const unassigned = freeRooms.filter((r) => !distFree[r.id]);
@@ -416,7 +443,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
       }
     }
   }
-  const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total }) : '';
+  const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total, kidsFree }) : '';
   const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
   const setRoomGuests = (id, g) => {
@@ -514,6 +541,39 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
               +
             </button>
           </div>
+          {guests >= 2 && (
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)', marginBottom: 6 }}>¿Viajan menores?</div>
+              {[
+                ['De 0 a 6 años', chicos, setChicos],
+                ['De 7 años o más', grandes, setGrandes],
+              ].map(([label, v, set]) => (
+                <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 40 }}>
+                  <span style={{ fontSize: 13.5, color: 'var(--ink-2)' }}>{label}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button type="button" disabled={v <= 0} onClick={() => set(Math.max(0, v - 1))} style={{ ...stepBtn(v <= 0), width: 34, height: 34, fontSize: 18 }}>
+                      −
+                    </button>
+                    <div style={{ fontSize: 17, fontWeight: 800, minWidth: 20, textAlign: 'center', color: v ? 'var(--ink)' : 'var(--handle)' }}>{v}</div>
+                    <button
+                      type="button"
+                      disabled={chicos + grandes >= maxKids}
+                      onClick={() => set(v + 1)}
+                      style={{ ...stepBtn(chicos + grandes >= maxKids), width: 34, height: 34, fontSize: 18 }}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {chicos + grandes > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 2 }}>
+                  {guests - chicos - grandes === 1 ? '1 adulto' : `${guests - chicos - grandes} adultos`} y{' '}
+                  {chicos + grandes === 1 ? '1 menor' : `${chicos + grandes} menores`}. Hasta 2 de 0 a 6 años no pagan persona extra; si todos tienen 7 o más y son 3 o más, uno no paga.
+                </div>
+              )}
+            </div>
+          )}
           {full ? (
             <div className="pop-in" style={warnBox}>{noRoomText(av, checkIn, checkOut, guests)}</div>
           ) : guests > freeCap ? (
@@ -969,8 +1029,9 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                     {it.q && !it.q.missing && (
                       <div style={{ fontSize: 11.5, color: 'var(--mut)', marginTop: 2, lineHeight: 1.45 }}>
                         {it.q.lines.map((l) => `${l.count} × ${currency(l.price)}`).join(' + ')}
-                        {it.q.extraGuests > 0 &&
-                          ` + ${it.q.extraGuests === 1 ? '1 persona extra' : `${it.q.extraGuests} personas extra`} ${currency(it.q.extraTotal)}`}
+                        {it.q.paidGuests > 0 &&
+                          ` + ${it.q.paidGuests === 1 ? '1 persona extra' : `${it.q.paidGuests} personas extra`} ${currency(it.q.extraTotal)}`}
+                        {it.q.bonusGuests > 0 && ` · ${it.q.bonusGuests === 1 ? '1 menor sin cargo' : `${it.q.bonusGuests} menores sin cargo`}`}
                       </div>
                     )}
                   </div>

@@ -19,7 +19,10 @@ import { Modal } from '../components/ui/Modal';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { Icon } from '../components/ui/Icon';
+import { proximasTransferencias, payoutText, porRevisarBooking } from '../lib/booking';
 import { MOV_TIPO, movTexto, cuando } from '../lib/movimientos';
+import { supabase } from '../lib/supabase';
+import { notifyError } from '../lib/voice';
 
   // Grupo tipo lista de iPhone: tarjeta blanca con título y filas separadas por una línea fina.
 // Va afuera de Dashboard para que no se rearme en cada render (si no, las filas repiten la animación de entrada).
@@ -62,6 +65,28 @@ export function Dashboard({
   const bdToday = bdAll.filter((x) => x.next.days === 0);
   const bdWeek = bdAll.filter((x) => x.next.days <= 7).length;
   const bdPending = bdToday.filter((x) => !wasGreeted(x.g.key, now));
+
+  // Insumos que avisó Mary (faltan): se ven en Inicio hasta que alguien los marca "Repuesto"
+  const [insumos, setInsumos] = useState([]);
+  useEffect(() => {
+    let vivo = true;
+    const cargar = () =>
+      supabase.from('equipo_insumos').select('*').eq('estado', 'falta').order('creado_en', { ascending: false })
+        .then(({ data, error }) => { if (vivo && !error) setInsumos(data || []); });
+    cargar();
+    const ch = supabase.channel('inicio-insumos')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'equipo_insumos' }, cargar)
+      .subscribe();
+    return () => { vivo = false; supabase.removeChannel(ch); };
+  }, []);
+  const insOrden = [...insumos].sort((a, b) => (b.urgente ? 1 : 0) - (a.urgente ? 1 : 0));
+  const reponer = async (s) => {
+    setInsumos((l) => l.filter((x) => x.id !== s.id));
+    const { error } = await supabase.from('equipo_insumos')
+      .update({ estado: 'repuesto', repuesto_en: new Date().toISOString(), repuesto_por_nombre: deviceName || 'Dueños' })
+      .eq('id', s.id);
+    if (error) { notifyError(error); setInsumos((l) => [s, ...l]); }
+  };
 
   // --- NUEVO: Controladores de Animación ---
   const [pulseIn, setPulseIn] = useState(false);
@@ -139,20 +164,11 @@ export function Dashboard({
   const pending = reservations.filter(
     (r) => r.status !== 'cancelada' && r.paid < r.totalAmount
   );
-  // Booking que ya llegaron (o debían llegar) y todavía no tienen la tarjeta virtual cobrada.
-  // Solo los últimos 30 días, para no arrastrar reservas viejas.
-  const vccLimit = fmt(addDays(TODAY, -30));
-  const vccPending = reservations
-    .filter(
-      (r) =>
-        r.source === 'Booking' &&
-        r.status !== 'cancelada' &&
-        r.checkIn <= fmt(TODAY) &&
-        r.checkOut >= vccLimit &&
-        r.paymentMethod !== 'vcc' &&
-        Number(r.paid) < Number(r.totalAmount)
-    )
-    .sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+  // Booking cobra y transfiere el jueves siguiente a la salida (dic 2026; antes era la VCC).
+  // Próximos 3 jueves con lo que va a llegar (monto de las reservas, antes de la comisión).
+  const transfers = proximasTransferencias(reservations, fmt(TODAY), 3);
+  // Booking cargadas antes del cambio: falta el OK de "Cobrado por Booking"
+  const bkRevisar = porRevisarBooking(reservations, fmt(TODAY));
   
   // Tarjetas del panorama: ícono en círculo de color, número grande, nombre corto (como Itzé Limpieza)
   const tiles = [
@@ -460,6 +476,38 @@ export function Dashboard({
         </section>
       )}
 
+      {/* Insumos que faltan (los avisa Mary desde Equipo): arriba, para que no se pierdan */}
+      {insOrden.length > 0 && (
+        <section className="ui-card pop-in" style={{ padding: '4px 0 6px', marginBottom: 16 }}>
+          <h3 onClick={() => onGoTo('equipo')} style={{ margin: '14px 16px 6px', fontSize: 18, fontWeight: 'var(--w-title)', letterSpacing: '-.01em', color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <Icon name="package" size={20} color="var(--acc-limpieza)" strokeWidth={2.2} />
+            <span style={{ flex: 1 }}>Insumos por reponer</span>
+            <span style={{ minWidth: 22, height: 22, padding: '0 6px', borderRadius: 11, background: insOrden.some((s) => s.urgente) ? 'var(--red)' : 'var(--acc-limpieza)', color: '#fff', fontSize: 12.5, fontWeight: 800, lineHeight: '22px', textAlign: 'center', boxSizing: 'border-box' }}>
+              {insOrden.length}
+            </span>
+          </h3>
+          {insOrden.map((s, liI) => (
+            <div className="li-in dash-row" key={s.id} style={{ '--i': liI, cursor: 'default' }}>
+              {dot(s.urgente ? 'warning' : 'package', s.urgente ? 'var(--red)' : 'var(--acc-limpieza)', s.urgente ? 'var(--c-FEE2E2)' : 'var(--c-FFF7ED)', 32)}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--ink)', lineHeight: 1.3 }}>{s.nombre}</div>
+                <div style={{ fontSize: 13, color: s.urgente ? 'var(--red)' : 'var(--ink-2)', marginTop: 2, lineHeight: 1.35, fontWeight: s.urgente ? 600 : 400 }}>
+                  {s.urgente ? 'Se acabó' : 'Queda poco'}
+                  <span style={{ color: 'var(--mut)', fontWeight: 400 }}> · {(s.creado_por_nombre ? s.creado_por_nombre.split(' ')[0] + ', ' : '') + cuando(s.creado_en)}</span>
+                </div>
+              </div>
+              <button
+                className="tap"
+                onClick={() => reponer(s)}
+                style={{ flexShrink: 0, border: 'none', borderRadius: 18, padding: '8px 14px', minHeight: 36, background: 'var(--acc-soft)', color: 'var(--acc)', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Icon name="check" size={15} strokeWidth={2.6} /> Repuesto
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+
       {/* Llegan hoy */}
       {ciToday.length > 0 && (
         <Group id="seccion-ingresos" title={`Llegan hoy (${ciToday.length})`} icon="rin" col="var(--c-2563EB)">
@@ -487,15 +535,18 @@ export function Dashboard({
         </Group>
       )}
 
-      {/* VCC de Booking por cobrar */}
-      {vccPending.length > 0 && (
-        <Group title={`VCC de Booking por cobrar (${vccPending.length})`} icon="card" col="var(--c-1E40AF)">
-          {vccPending.map((r, liI) =>
+      {/* Booking por revisar: cargadas antes de que Booking cobre */}
+      {bkRevisar.length > 0 && (
+        <Group title={`Booking por revisar (${bkRevisar.length})`} icon="card" col="var(--c-1E40AF)">
+          <div style={{ fontSize: 12.5, color: 'var(--mut)', padding: '0 16px 6px', lineHeight: 1.4 }}>
+            Cargadas antes del cambio. Revisá en Booking cada una: si la cobra Booking, tocá "Cobrado por Booking"; si es de antes y tiene saldo pendiente, se cobra como siempre.
+          </div>
+          {bkRevisar.map((r, liI) =>
             row(r, liI, {
               icon: 'card',
               col: 'var(--c-1E40AF)',
               bg: 'var(--c-DBEAFE)',
-              sub: 'Llegó el ' + parseD(r.checkIn).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }),
+              sub: 'Llega el ' + payoutText(r.checkIn),
               right: (
                 <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--c-1E40AF)', whiteSpace: 'nowrap' }}>
                   {currency(Number(r.totalAmount) - Number(r.paid))}
@@ -503,6 +554,37 @@ export function Dashboard({
               ),
             })
           )}
+        </Group>
+      )}
+
+      {/* Booking nos transfiere (jueves siguiente a la salida) */}
+      {transfers.length > 0 && (
+        <Group title="Booking nos transfiere" icon="card" col="var(--c-1E40AF)">
+          {transfers.map((t, liI) => {
+            const nombres = t.reservas.map((r) => (r.guestName || '').split(' ')[0]).filter(Boolean);
+            const quien = nombres.length > 3 ? nombres.slice(0, 3).join(', ') + ` y ${nombres.length - 3} más` : nombres.join(', ');
+            return (
+              <div key={t.fecha} className="li-in dash-row" style={{ '--i': liI, cursor: 'default' }}>
+                {dot('card', 'var(--c-1E40AF)', 'var(--c-DBEAFE)', 32)}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 15.5, color: 'var(--ink)', textTransform: 'capitalize' }}>
+                    {payoutText(t.fecha)}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--mut)', marginTop: 2 }}>
+                    {t.reservas.length === 1 ? '1 reserva' : `${t.reservas.length} reservas`}
+                    {quien ? ` · ${quien}` : ''}
+                  </div>
+                </div>
+                <span style={{ fontWeight: 800, fontSize: 15, color: 'var(--c-1E40AF)', whiteSpace: 'nowrap' }}>
+                  {currency(t.total)}
+                  <span style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--mut)', textAlign: 'right' }}>+ impuestos</span>
+                </span>
+              </div>
+            );
+          })}
+          <div style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 16px 8px', lineHeight: 1.4 }}>
+            Total de las reservas según Flow, más impuestos. El monto exacto está en Booking. La comisión se le paga aparte.
+          </div>
         </Group>
       )}
 

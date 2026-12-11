@@ -173,7 +173,8 @@ function daySummary(reservations, now = nowMerida()) {
 
 // src/lib/rates.ts
 var ROOM_TYPES = [
-  { id: "privada", label: "Habitaciones 1, 2, 3 y 5", rooms: ["P1", "P2", "P3", "P5"], extra: true },
+  { id: "privada", label: "Habitaciones 1, 2 y 5", rooms: ["P1", "P2", "P5"], extra: true },
+  { id: "hab3", label: "Habitaci\xF3n 3", rooms: ["P3"], extra: true, sameAs: "privada" },
   { id: "king", label: "Habitaci\xF3n 4", rooms: ["P4"], extra: true },
   { id: "matrimonial", label: "Habitaci\xF3n 6", rooms: ["P6"], extra: false }
 ];
@@ -190,10 +191,20 @@ function periodFor(dateStr, periods = []) {
   }
   return periods.find(isNormal) || null;
 }
+function hasOwnPrices(period, typeId) {
+  const own = (period?.precios || {})[typeId];
+  return !!own && (Number(own.entre) > 0 || Number(own.finde) > 0);
+}
+function pricesOf(period, typeId) {
+  const pr = period?.precios || {};
+  if (hasOwnPrices(period, typeId)) return pr[typeId];
+  const t = ROOM_TYPES.find((x) => x.id === typeId);
+  return t?.sameAs && pr[t.sameAs] || pr[typeId] || {};
+}
 function nightPrice(dateStr, typeId, periods = []) {
   const period = periodFor(dateStr, periods);
   const finde = isFindeDow(parseD(dateStr).getDay());
-  const p = (period?.precios || {})[typeId] || {};
+  const p = pricesOf(period, typeId);
   return {
     period,
     finde,

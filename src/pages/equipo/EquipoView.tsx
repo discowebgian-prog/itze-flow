@@ -621,6 +621,9 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     );
   };
 
+  // Para los dueños, si Mary avisó que falta algo, los insumos van arriba de todo
+  const supTop = view === 'owner' && insumos.some((s) => s.estado === 'falta');
+
   let body;
   if (!loaded) body = <div className="card muted">{loadErr ? 'No se pudo cargar: revisa la conexión.' : 'Cargando…'}</div>;
   else if (view === 'mary' && closed && !showDay) {
@@ -644,6 +647,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     const td = new Date(now); td.setDate(td.getDate() + 1); const tm = mananaStr(), tdw = td.getDay();
     const onTm = (x) => (x.tipo === 'hoy' ? x.fecha > t : x.tipo === 'programada' && (x.dias_semana && x.dias_semana.length ? x.dias_semana.includes(tdw) && x.fecha <= tm : x.fecha === tm));
     body = <>
+      {view === 'owner' && supTop ? supSec() : null}
       {view === 'owner' ? <div className="stl">{started ? <><I n="sun" c="a" /> Mary empezó su día a las {hhmm(started)}</> : <><I n="sun" c="m" /> Mary todavía no empezó su día</>}</div> : null}
       {view === 'mary' && !closed && !started ? (
         <div className="card startc">
@@ -672,7 +676,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       {view === 'owner' ? sec('man', <><I n="moon" />Para mañana</>, srt(tareas.filter(onTm)), 'man') : null}
       {view === 'owner' ? sec('prog', <><I n="cal" />Programadas</>, srt(tareas.filter((x) => x.tipo === 'programada' && ((x.dias_semana && x.dias_semana.length) || x.fecha >= t))), 'prog') : null}
       {view === 'owner' && !closed ? <div className="muted" style={{ margin: '8px 4px' }}>Cierre del día: pendiente</div> : null}
-      {supSec()}
+      {!supTop ? supSec() : null}
       {view === 'owner' && closed ? (pendNames.length
         ? <div className="card endo"><I n="alert" c="r" /> Mary cerró el día con {pendNames.length} pendiente{pendNames.length > 1 ? 's' : ''}. Pasan para mañana.</div>
         : <div className="muted" style={{ margin: '8px 4px' }}><I n="check" c="g" /> Mary cerró el día con todo listo.</div>) : null}

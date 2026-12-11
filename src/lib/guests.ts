@@ -172,6 +172,8 @@ export function suggestGuests(allRes, query, decisions = [], excludeId = null, m
         lastStay: g.lastStay,
         lastRoom: recent[0]?.room || '',
         blacklisted: g.resList.some((r) => r.lista_negra),
+        blacklistReason: ((g.resList.filter((r) => r.lista_negra && (r.listaNegraMotivo || '').trim())
+          .sort((a, b) => String(b.listaNegraFecha || b.checkIn || '').localeCompare(String(a.listaNegraFecha || a.checkIn || '')))[0] || {}).listaNegraMotivo || '').trim(),
         data: {
           guestName: g.name,
           guestDoc: withDoc ? withDoc.guestDoc : '',
