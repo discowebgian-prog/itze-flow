@@ -396,7 +396,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     if (n) ack = own
       ? (d ? <div className="ack ok"><I n="tick" /> Atendido{hr}</div> : <button className="btn okb" onClick={() => tog(x)}><I n="tick" /> Listo</button>)
       : d ? <div className="ack ok"><I n="tick" /> Lo vieron</div> : null;
-    const noCk = x.tipo === 'mensaje' || x.tipo === 'programada' || (x.tipo === 'hoy' && x.fecha > t);
+    const noCk = x.tipo === 'mensaje' || x.tipo === 'programada' || x.tipo === 'salida' || (x.tipo === 'hoy' && x.fecha > t);
     const ck = noCk ? null : role === 'owner'
       ? <span className="ck">{d ? <I n="tick" /> : null}</span>
       : <button className="ck" onClick={() => tog(x)} aria-label="Hecho">{d ? <I n="tick" /> : null}</button>;
@@ -512,6 +512,41 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     const sub = [];
     if (tot > 1) sub.push(ready === tot ? '¡Todas listas!' : `${ready} de ${tot} listas`);
     if (!own && pendSE && pend.length > pendSE) sub.push(pendSE === 1 ? 'Empieza por la que tiene entrada :)' : 'Empieza por las que tienen entrada :)');
+    // "Con cada salida": cómo dejar las habitaciones que se van hoy. Una sola vez, arriba de las habitaciones,
+    // solo los días con salidas; cada habitación se pone verde al quedar lista y, con todas listas, se achica.
+    const salTareas = srt(tareas.filter((x) => x.tipo === 'salida'));
+    const outs = list.filter((r) => r.status === 'salida' || r.status === 'sale_entra').sort((p, q) => p.room.localeCompare(q.room));
+    const guia = salTareas.length && outs.length ? (() => {
+      const todas = outs.every((r) => r.ready_at);
+      const chips = (
+        <div className="eq-salp">
+          {outs.map((r) => (
+            <span key={r.room} className={'eq-salc' + (r.ready_at ? ' ok' : r.status === 'sale_entra' ? ' in' : '')}>
+              {r.ready_at ? <I n="tick" /> : null}Hab {r.num}{!r.ready_at && r.status === 'sale_entra' ? ' · entra ' + (r.arrival ? ampm(r.arrival) : '2 pm') : ''}
+            </span>
+          ))}
+        </div>
+      );
+      if (todas) return <div className="eq-sal ok"><div className="eq-salh"><I n="check" c="g" />{outs.length > 1 ? 'Las que se fueron hoy quedaron listas' : 'La que se fue hoy quedó lista'}</div>{chips}</div>;
+      return (
+        <div className="eq-sal">
+          <div className="eq-salh"><I n="sparkles" c="a" />{outs.length > 1 ? 'Para dejarlas listas' : 'Para dejarla lista'}</div>
+          {chips}
+          {salTareas.map((x) => {
+            const m = String(x.texto).match(/^([^:|]{2,30}):\s*(.+)$/);
+            const lab = m ? m[1].trim() : '', partes = (m ? m[2] : x.texto).split('|').map((q) => q.trim().replace(/\.$/, '')).filter(Boolean);
+            const icn = /baño/i.test(lab) ? 'drop' : /habita/i.test(lab) ? 'bed' : 'check';
+            return (
+              <div key={x.id} className="eq-sali">
+                {lab ? <div className="eq-sall"><I n={icn} c="a" />{lab}</div> : null}
+                <div className="eq-salt">{partes.map((q, i) => <span key={i}>{q}</span>)}</div>
+                {x.foto && fotos[x.foto] ? <img className="ph" src={fotos[x.foto]} alt="Foto" onClick={() => setZoom(fotos[x.foto])} /> : null}
+              </div>
+            );
+          })}
+        </div>
+      );
+    })() : null;
     const ln = (icn, cls, lab, name, hr, hc = '', id = null) => {
       const go = canOpen && id && resById(id) ? () => setDrawerId(id) : null;
       return (
@@ -558,7 +593,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         </div>
       );
     };
-    return <div className="rgrp" key="rooms">{head}{sub.length ? <div className="muted rme">{sub.join(' · ')}</div> : null}{list.map(row)}{freeSec}</div>;
+    return <div className="rgrp" key="rooms">{head}{sub.length ? <div className="muted rme">{sub.join(' · ')}</div> : null}{guia}{list.map(row)}{freeSec}</div>;
   };
 
   // Insumos (pendientes agrupados por sector y los repuestos de hoy)
@@ -637,6 +672,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       {sec('late', <><I n="history" />{late.length === 1 ? '¡Acuérdate de este pendiente de ayer!' : '¡Acuérdate de estos pendientes de ayer!'}</>, late, 'late')}
       {sec('hoy', <><I n="sun" />Tareas de hoy</>, hoy, 'hoy')}
       {sec('fija', <><I n="repeat" />Rutina diaria</>, fij, 'fija')}
+      {view === 'owner' ? sec('sal', <><I n="rout" />Con cada salida</>, srt(tareas.filter((x) => x.tipo === 'salida')), 'sal') : null}
       {view === 'owner' ? sec('man', <><I n="moon" />Para mañana</>, srt(tareas.filter(onTm)), 'man') : null}
       {view === 'owner' ? sec('prog', <><I n="cal" />Programadas</>, srt(tareas.filter((x) => x.tipo === 'programada' && ((x.dias_semana && x.dias_semana.length) || x.fecha >= t))), 'prog') : null}
       {view === 'owner' && !closed ? <div className="muted" style={{ margin: '8px 4px' }}>Cierre del día: pendiente</div> : null}
@@ -754,7 +790,7 @@ function NoteSheet({ edit, owner, role, myName, tareas, fotos, onClose }) {
   const mNote = !!(x && x.tipo === 'mensaje' && x.de_rol !== 'dueno');
   const pick = owner && !mNote;
   const kinds = pick
-    ? [['hoy', 'sun', 'Tarea de hoy'], ['rutina', 'repeat', 'Rutina diaria'], ['mensaje', 'megaphone', 'Mensaje para Mary'], ['programada', 'cal', 'Programada']]
+    ? [['hoy', 'sun', 'Tarea de hoy'], ['rutina', 'repeat', 'Rutina diaria'], ['salida', 'rout', 'Con cada salida'], ['mensaje', 'megaphone', 'Mensaje para Mary'], ['programada', 'cal', 'Programada']]
     : [['mensaje', 'eye', 'Anotar lo que vi']];
   const t = hoyStr();
   const [kind, setKind] = useState(x ? x.tipo : kinds[0][0]);
@@ -816,7 +852,7 @@ function NoteSheet({ edit, owner, role, myName, tareas, fotos, onClose }) {
     <div className="sheet on" onClick={(e) => e.target === e.currentTarget && onClose(false)}>
       <div>
         <div className="big" style={{ marginBottom: 8 }}>{title}</div>
-        {pick ? <div className="seg row">{kinds.map(([k, ic, l]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}><I n={ic} /> {l}</button>)}</div> : null}
+        {pick ? <div className="seg row eq-kinds">{kinds.map(([k, ic, l]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}><I n={ic} /> {l}</button>)}</div> : null}
         {owner && pick ? <div className="muted" id="khelp">{HELP[kind]}</div> : null}
         <input type="text" placeholder={pick ? '¿Qué hay que hacer?' : 'Cuéntame qué viste…'} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
         <button type="button" className={'where ' + (zSel.length ? 'on' : '')} onClick={() => setZOpen(!zOpen)}><I n="pin" /><span>{zSel.length ? zText() : '¿Dónde? (opcional)'}</span></button>
