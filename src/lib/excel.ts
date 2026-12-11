@@ -24,6 +24,7 @@ export async function exportToExcel(reservations, properties) {
       debito: 'Débito',
       credito: 'Crédito',
       vcc: 'Tarjeta virtual (VCC)',
+      booking: 'Booking',
       otro: 'Otro',
     };
 

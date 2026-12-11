@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, useDragControls } from 'motion/react';
 import { FADE, SPRING_SHEET, shouldClose, dragStartOk } from '../ui/Motion';
 import { Badge } from '../ui/Badge';
-import { Icon } from '../ui/Icon';
+import { Icon, ic } from '../ui/Icon';
 import { srcLabel, srcColor, BLOCK_COLORS, ROOMS } from '../../lib/constants';
 import { fmtD, fmtDT, diffDays, currency, fmt, addDays } from '../../lib/dates';
 import { waLink, stayInfo, stayBadge, guestKey, makeResolver } from '../../lib/guests';
@@ -18,6 +18,7 @@ import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf, splitPaid }
 import { GROUP_COLORS } from '../ui/GroupBadge';
 import { quoteRoom, pricingMatches } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
+import { cobraBooking, bookingPayout, payoutText } from '../../lib/booking';
 
 // ── DRAWER ────────────────────────────────────────────────────────────────────
 // Recuadro "Nota para el equipo" del panel: se lee y se cambia con el lápiz, sin abrir Editar.
@@ -204,7 +205,7 @@ export function ResDrawer({
   const openPay = (mode) => {
     setPayMode(mode);
     setPayTarget(mode === 'group' ? groupTotal : Number(res.totalAmount) || 0);
-    setPayMethod(res.paymentMethod && res.paymentMethod !== 'vcc' ? res.paymentMethod : 'efectivo');
+    setPayMethod(res.paymentMethod && !['vcc', 'booking'].includes(res.paymentMethod) ? res.paymentMethod : 'efectivo');
   };
   const savePay = async () => {
     if (!onPay || paySaving) return;
@@ -235,6 +236,7 @@ export function ResDrawer({
     debito: 'Débito',
     credito: 'Crédito',
     vcc: 'Tarjeta virtual (VCC)',
+    booking: 'Booking',
     otro: 'Otro',
   };
 
@@ -1097,6 +1099,11 @@ export function ResDrawer({
                   {saldo < 0 ? `Pagó de más ${currency(-saldo)}` : 'Saldo $0'}
                   {res.paymentMethod ? ` · ${pmLabel[res.paymentMethod] || res.paymentMethod}` : ''}
                 </div>
+                {cobraBooking(res) && res.status !== 'cancelada' && (
+                  <div style={{ fontSize: 11, color: 'var(--c-6B7280)', marginTop: 1 }}>
+                    Booking nos transfiere el {payoutText(bookingPayout(res.checkOut))}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -1154,6 +1161,26 @@ export function ResDrawer({
             </div>
           </div>
           )}
+          {/* Booking cargada antes del cambio: casilla (vacía) para marcarla como cobrada por Booking */}
+          {res.source === 'Booking' && !['booking', 'vcc'].includes(res.paymentMethod) && saldo > 0 && res.status !== 'cancelada' && !payMode && (
+            <div
+              role={onPay ? 'button' : undefined}
+              onClick={onPay ? () => onPay([{ id: res.id, paid: Number(res.totalAmount) || 0, paymentMethod: 'booking' }]) : undefined}
+              style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: 'var(--card)', boxShadow: 'inset 0 0 0 1.5px var(--line)', borderRadius: 14, padding: '10px 12px', marginBottom: 10, cursor: onPay ? 'pointer' : 'default' }}
+            >
+              {onPay && (
+                <span style={{ width: 22, height: 22, borderRadius: '50%', border: '2px solid var(--handle)', background: 'var(--card)', flexShrink: 0, marginTop: 1 }} />
+              )}
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>
+                  {onPay ? 'Marcar como cobrada por Booking' : 'Revisar el pago en Booking'}
+                </span>
+                <span style={{ display: 'block', fontSize: 12, color: 'var(--mut)', lineHeight: 1.4, marginTop: 2 }}>
+                  Revisá en Booking si esta reserva la cobra Booking. Si es una reserva de antes del cambio, el saldo pendiente se cobra acá, como siempre.
+                </span>
+              </span>
+            </div>
+          )}
           {payMode && (() => {
             const total = Number(res.totalAmount) || 0;
             const paid = Number(res.paid) || 0;
@@ -1210,7 +1237,7 @@ export function ResDrawer({
                     style={{ padding: '7px 8px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 12, background: 'var(--card)' }}
                   >
                     {Object.entries(pmLabel)
-                      .filter(([k]) => k !== 'vcc')
+                      .filter(([k]) => k !== 'vcc' && k !== 'booking')
                       .map(([k, l]) => (
                         <option key={k} value={k}>
                           {l}
@@ -1752,7 +1779,7 @@ function EquipoSaldo({ res, onCobrar, pmLabel }) {
               style={{ padding: '8px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 13, background: 'var(--card)' }}
             >
               {Object.entries(pmLabel)
-                .filter(([k]) => k !== 'vcc')
+                .filter(([k]) => k !== 'vcc' && k !== 'booking')
                 .map(([k, l]) => (
                   <option key={k} value={k}>{l}</option>
                 ))}

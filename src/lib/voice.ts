@@ -597,7 +597,7 @@ export function paxReading({ entre, finde }) {
 export function cobrosReading(c, prev) {
   if (!c || !c.n) return null;
   const frases = [];
-  const PG = { efectivo: 'en efectivo', transferencia: 'por transferencia', debito: 'con débito', credito: 'con crédito', vcc: 'con la VCC de Booking', otro: 'de otra forma' };
+  const PG = { efectivo: 'en efectivo', transferencia: 'por transferencia', debito: 'con débito', credito: 'con crédito', vcc: 'con la VCC de Booking', booking: 'a través de Booking', otro: 'de otra forma' };
   const top = Object.entries(c.pago).filter(([, v]) => v.monto > 0).sort((a, b) => b[1].monto - a[1].monto)[0];
   if (top && c.cobrado > 0) frases.push(`El ${Math.round((top[1].monto / c.cobrado) * 100)}% se cobró ${PG[top[0]]}.`);
   if (c.factura.n) frases.push(`${c.factura.n === 1 ? '1 reserva pidió' : `${c.factura.n} reservas pidieron`} factura (${c.factura.pctIngresos}% de los ingresos).`);
