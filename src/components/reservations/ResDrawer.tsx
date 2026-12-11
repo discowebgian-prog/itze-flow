@@ -1138,15 +1138,6 @@ export function ResDrawer({
               >
                 {currency(saldo)}
               </div>
-              {res.source === 'Booking' && !['booking', 'vcc'].includes(res.paymentMethod) && onPay && !payMode && res.status !== 'cancelada' && (
-                <button
-                  type="button"
-                  onClick={() => onPay([{ id: res.id, paid: Number(res.totalAmount) || 0, paymentMethod: 'booking' }])}
-                  style={{ ...mainBtn, minHeight: 32, padding: '4px 12px', fontSize: 12, marginTop: 6, marginRight: 6, background: 'var(--acc)', color: '#fff' }}
-                >
-                  {ic('tick', 13)}Cobrado por Booking
-                </button>
-              )}
               {inGroup && onPay && payMode !== 'room' && (
                 <button
                   type="button"
@@ -1170,10 +1161,24 @@ export function ResDrawer({
             </div>
           </div>
           )}
+          {/* Booking cargada antes del cambio: casilla (vacía) para marcarla como cobrada por Booking */}
           {res.source === 'Booking' && !['booking', 'vcc'].includes(res.paymentMethod) && saldo > 0 && res.status !== 'cancelada' && !payMode && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', background: 'var(--acc-soft)', borderRadius: 14, padding: '10px 12px', marginBottom: 10, fontSize: 12.5, lineHeight: 1.4, color: 'var(--ink-2)' }}>
-              <span style={{ color: 'var(--acc)', flexShrink: 0, marginTop: 1, display: 'flex' }}><Icon name="warning" size={16} /></span>
-              <span>Revisá en Booking si esta reserva la cobra Booking: si es así, tocá «Cobrado por Booking». Si es una reserva de antes del cambio, el saldo pendiente se cobra acá, como siempre.</span>
+            <div
+              role={onPay ? 'button' : undefined}
+              onClick={onPay ? () => onPay([{ id: res.id, paid: Number(res.totalAmount) || 0, paymentMethod: 'booking' }]) : undefined}
+              style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: 'var(--card)', boxShadow: 'inset 0 0 0 1.5px var(--line)', borderRadius: 14, padding: '10px 12px', marginBottom: 10, cursor: onPay ? 'pointer' : 'default' }}
+            >
+              {onPay && (
+                <span style={{ width: 22, height: 22, borderRadius: '50%', border: '2px solid var(--handle)', background: 'var(--card)', flexShrink: 0, marginTop: 1 }} />
+              )}
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>
+                  {onPay ? 'Marcar como cobrada por Booking' : 'Revisar el pago en Booking'}
+                </span>
+                <span style={{ display: 'block', fontSize: 12, color: 'var(--mut)', lineHeight: 1.4, marginTop: 2 }}>
+                  Revisá en Booking si esta reserva la cobra Booking. Si es una reserva de antes del cambio, el saldo pendiente se cobra acá, como siempre.
+                </span>
+              </span>
             </div>
           )}
           {payMode && (() => {
