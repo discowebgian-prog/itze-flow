@@ -539,7 +539,7 @@ export function Dashboard({
       {bkRevisar.length > 0 && (
         <Group title={`Booking por revisar (${bkRevisar.length})`} icon="card" col="var(--c-1E40AF)">
           <div style={{ fontSize: 12.5, color: 'var(--mut)', padding: '0 16px 6px', lineHeight: 1.4 }}>
-            Cargadas antes de que Booking cobre. Abrí cada una y tocá "Cobrado por Booking" si corresponde.
+            Cargadas antes del cambio. Revisá en Booking cada una: si la cobra Booking, tocá "Cobrado por Booking"; si es de antes y tiene saldo pendiente, se cobra como siempre.
           </div>
           {bkRevisar.map((r, liI) =>
             row(r, liI, {

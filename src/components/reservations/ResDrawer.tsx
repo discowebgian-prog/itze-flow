@@ -1170,6 +1170,12 @@ export function ResDrawer({
             </div>
           </div>
           )}
+          {res.source === 'Booking' && !['booking', 'vcc'].includes(res.paymentMethod) && saldo > 0 && res.status !== 'cancelada' && !payMode && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', background: 'var(--acc-soft)', borderRadius: 14, padding: '10px 12px', marginBottom: 10, fontSize: 12.5, lineHeight: 1.4, color: 'var(--ink-2)' }}>
+              <span style={{ color: 'var(--acc)', flexShrink: 0, marginTop: 1, display: 'flex' }}><Icon name="warning" size={16} /></span>
+              <span>Revisá en Booking si esta reserva la cobra Booking: si es así, tocá «Cobrado por Booking». Si es una reserva de antes del cambio, el saldo pendiente se cobra acá, como siempre.</span>
+            </div>
+          )}
           {payMode && (() => {
             const total = Number(res.totalAmount) || 0;
             const paid = Number(res.paid) || 0;

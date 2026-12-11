@@ -2482,7 +2482,7 @@ export function ResForm({
             <div>
               <div style={{ fontSize: 13, fontWeight: 700, color: on ? 'var(--acc)' : 'var(--ink-2)' }}>Cobrado por Booking</div>
               <div style={{ fontSize: 11, color: 'var(--mut)' }}>
-                {on ? 'Queda pagada: la cobra Booking' : 'Tildalo si esta reserva la cobra Booking'}
+                {on ? 'Queda pagada: la cobra Booking' : 'Revisá en Booking: tildalo si la cobra Booking. Si es una reserva de antes del cambio con saldo pendiente, cobralo como siempre.'}
               </div>
             </div>
           </div>
