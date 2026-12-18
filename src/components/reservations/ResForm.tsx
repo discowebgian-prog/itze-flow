@@ -1993,7 +1993,7 @@ export function ResForm({
           </label>
           {isHostel && f.totalGuests > 2 && (
             <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4, marginBottom: 8, lineHeight: 1.4 }}>
-              Si viajan menores, marcá su edad: cambia cuántas personas extra se cobran.
+              Si hay menores de 0 a 6 años, marcalos: hasta 2 no pagan persona extra.
             </div>
           )}
           {f.companions.map((c, i) => (
@@ -3185,12 +3185,12 @@ function ChipGroup({ label, value, onChange, options }) {
 }
 
 // ── CAJA SOLO LECTURA (mismo alto que un campo) ──────────────────────────────
-// Edad del acompañante (política de menores): Adulto · 0 a 6 años · 7 años o más
+// Edad del acompañante (política de menores): Adulto o 7+ años · 0 a 6 años
 function EdadChips({ value, onChange }) {
   return (
     <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
       {EDADES.map((e) => {
-        const on = (value || '') === e.id;
+        const on = (value === 'chico' ? 'chico' : '') === e.id;
         return (
           <button
             key={e.id || 'adulto'}
