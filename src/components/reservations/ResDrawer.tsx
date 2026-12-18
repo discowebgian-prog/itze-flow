@@ -251,10 +251,11 @@ export function ResDrawer({
     if (ok) setAddOpen(false);
   };
   // Plata del grupo: las habitaciones canceladas no cuentan
-  const vivas = members.filter((m) => m.status !== 'cancelada');
-  const enGrupo = inGroup && vivas.length > 1 && res.status !== 'cancelada';
-  // Alguna habitación sin montos a la vista (Mary: Booking, futura u hospedada)
-  const sinTotales = vivas.some((m) => m.sinMontos);
+  // (Mary: tampoco las que no ve, como Booking o una que entró otro día; se aclara abajo del saldo)
+  const noCanceladas = members.filter((m) => m.status !== 'cancelada');
+  const vivas = noCanceladas.filter((m) => !m.sinMontos);
+  const ocultas = noCanceladas.filter((m) => m.sinMontos).map((m) => m.room);
+  const enGrupo = inGroup && vivas.length > 1 && res.status !== 'cancelada' && !res.sinMontos;
   const toCheckIn = members.filter((m) => m.status === 'por_llegar');
   const toCheckOut = members.filter((m) => m.status === 'hospedado');
   // COBRO: el mismo recuadro para dueños y Mary. 'room' (esta habitación) o 'group' (todo el grupo)
@@ -1052,13 +1053,13 @@ export function ResDrawer({
           {/* GRUPO: en grande lo de todo el grupo, chico lo de esta habitación */}
           {enGrupo && (
             <GrupoSaldo
-              res={res} vivas={vivas} sinTotales={sinTotales} pmLabel={pmLabel}
+              res={res} vivas={vivas} ocultas={ocultas} pmLabel={pmLabel}
               cobrando={!!cobro}
               onCobrar={puedeCobrar ? setCobro : null}
             />
           )}
           {res.sinMontos ? (
-            enGrupo ? null : <EquipoSaldo res={res} onCobrar={puedeCobrar && !cobro ? () => setCobro('room') : null} />
+            <PagoSinMontos res={res} />
           ) : (<>
           {/* FILA INFERIOR: Bloque masivo del Total General */}
           {!corta && !enGrupo && <div
@@ -1691,26 +1692,18 @@ const blLink = (color) => ({
 });
 
 // ── GRUPO ─────────────────────────────────────────────────────────────────────
-// Cuánto debe una habitación (null = la cobra Booking y Mary no ve el monto)
-const deudaDe = (m) =>
-  m.sinMontos
-    ? m.saldo === null || m.saldo === undefined ? null : Math.max(0, Number(m.saldo) || 0)
-    : Math.max(0, (Number(m.totalAmount) || 0) - (Number(m.paid) || 0));
+// Cuánto debe una habitación
+const deudaDe = (m) => Math.max(0, (Number(m.totalAmount) || 0) - (Number(m.paid) || 0));
 
 // Saldo del grupo en grande con su botón; abajo, en chico, el de la habitación abierta
-function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
-  const deudas = vivas.map(deudaDe);
-  const saldo = deudas.reduce((s, d) => s + (d || 0), 0);
-  const booking = vivas.filter((m, i) => deudas[i] === null).map((m) => m.room);
+function GrupoSaldo({ res, vivas, ocultas, cobrando, onCobrar, pmLabel }) {
+  const saldo = vivas.reduce((s, m) => s + deudaDe(m), 0);
   const total = vivas.reduce((s, m) => s + (Number(m.totalAmount) || 0), 0);
   const pagado = vivas.reduce((s, m) => s + (Number(m.paid) || 0), 0);
-  const gratis = !sinTotales && vivas.every(isFreeStay);
+  const gratis = vivas.every(isFreeStay);
   const mia = deudaDe(res);
-  const soloBooking = booking.length === vivas.length;
   const debe = saldo > 0;
-  const tono = soloBooking
-    ? { bg: 'var(--c-F3F4F6)', txt: 'var(--c-4B5563)' }
-    : debe
+  const tono = debe
     ? { bg: 'var(--c-FEF3C7)', txt: 'var(--c-92400E)' }
     : gratis
     ? { bg: 'var(--c-F5F3FF)', txt: 'var(--c-6D28D9)' }
@@ -1723,25 +1716,23 @@ function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
               {ic('link', 13)}
-              {soloBooking ? 'Cobro de Booking' : debe ? 'Saldo del grupo' : gratis ? 'Grupo sin cargo' : sinTotales ? 'Grupo sin saldo pendiente ✓' : 'Grupo pagado completo ✓'}
+              {debe ? 'Saldo del grupo' : gratis ? 'Grupo sin cargo' : 'Grupo pagado completo ✓'}
             </div>
-            {soloBooking ? (
-              <div style={{ fontSize: 13, marginTop: 2 }}>No disponible por el momento.</div>
-            ) : debe ? (
+            {debe ? (
               <div style={{ fontWeight: 800, fontSize: 28, lineHeight: 1.15, color: 'var(--c-B45309)', marginTop: 2 }}>{currency(saldo)}</div>
-            ) : !sinTotales && !gratis ? (
+            ) : !gratis ? (
               <div style={{ fontWeight: 800, fontSize: 24, lineHeight: 1.15, marginTop: 2 }}>{currency(pagado)}</div>
             ) : null}
           </div>
-          {debe && !sinTotales && (
+          {debe && (
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
               <div style={chico}>Pagado <b style={{ color: 'var(--ink)' }}>{currency(pagado)}</b></div>
               <div style={{ ...chico, marginTop: 2 }}>de {currency(total)}</div>
             </div>
           )}
         </div>
-        {booking.length > 0 && !soloBooking && (
-          <div style={{ fontSize: 12, marginTop: 4 }}>Sin contar {booking.join(', ')}: lo cobra Booking.</div>
+        {ocultas.length > 0 && (
+          <div style={{ fontSize: 12, marginTop: 4 }}>No incluye {ocultas.length > 1 ? 'las habitaciones' : 'la habitación'} {ocultas.join(', ')}.</div>
         )}
         {debe && onCobrar && !cobrando && (
           <button type="button" onClick={() => onCobrar('group')}
@@ -1750,17 +1741,15 @@ function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
           </button>
         )}
       </div>
-      {!soloBooking && (
         <div style={{ padding: '10px 16px 0', fontSize: 13, color: 'var(--c-6B7280)' }}>
           <span>
             Esta habitación ({res.room}):{' '}
-            {mia === null ? 'la cobra Booking' : mia > 0 ? (
-              <>debe <b style={{ color: 'var(--c-B45309)' }}>{currency(mia)}</b>{!res.sinMontos && <> de {currency(res.totalAmount)}</>}</>
-            ) : !res.sinMontos && isFreeStay(res) ? 'sin cargo' : (
-              <><b style={{ color: 'var(--c-047857)' }}>{res.sinMontos ? 'sin saldo' : 'pagada'} ✓</b>
-                {!res.sinMontos && <> {currency(res.paid)}{res.paymentMethod ? ` · ${pmLabel[res.paymentMethod] || res.paymentMethod}` : ''}</>}</>
+            {mia > 0 ? (
+              <>debe <b style={{ color: 'var(--c-B45309)' }}>{currency(mia)}</b> de {currency(res.totalAmount)}</>
+            ) : isFreeStay(res) ? 'sin cargo' : (
+              <><b style={{ color: 'var(--c-047857)' }}>pagada ✓</b> {currency(res.paid)}{res.paymentMethod ? ` · ${pmLabel[res.paymentMethod] || res.paymentMethod}` : ''}</>
             )}
-            {!res.sinMontos && cobraBooking(res) && <> · nos transfiere el {payoutText(bookingPayout(res.checkOut))}</>}
+            {cobraBooking(res) && <> · nos transfiere el {payoutText(bookingPayout(res.checkOut))}</>}
           </span>
           {/* Si es la única que debe, alcanza con el botón grande */}
           {mia > 0 && mia < saldo && onCobrar && !cobrando && (
@@ -1770,7 +1759,6 @@ function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
             </button>
           )}
         </div>
-      )}
     </div>
   );
 }
@@ -1782,8 +1770,7 @@ function CobroBox({ titulo, habitaciones, formaInicial, pmLabel, onSave, onClose
   // La del titular primero: ahí va el redondeo
   const deben = [...habitaciones].sort((a, b) => (b.grupoTitular ? 1 : 0) - (a.grupoTitular ? 1 : 0)).filter((m) => deudaDe(m) > 0);
   const saldo = Math.round(deben.reduce((s, m) => s + deudaDe(m), 0) * 100) / 100;
-  // Si no se conocen los montos (Mary, sin equipo_ver_pagado.sql), se cobra el saldo
-  const sinPagos = habitaciones.every((m) => !m.sinMontos && !(Number(m.paid) > 0));
+  const sinPagos = habitaciones.every((m) => !(Number(m.paid) > 0));
   const formas = Object.entries(pmLabel).filter(([k]) => k !== 'vcc' && k !== 'booking');
   const [texto, setTexto] = useState(''); // lo que paga ahora
   const [forma, setForma] = useState(formas.some(([k]) => k === formaInicial) ? formaInicial : 'efectivo');
@@ -1841,28 +1828,20 @@ function CobroBox({ titulo, habitaciones, formaInicial, pmLabel, onSave, onClose
   );
 }
 
-// ── Paso 9: saldo de una reserva que no cargó Mary (sin ver montos: solo el saldo y cobrarlo) ──
-function EquipoSaldo({ res, onCobrar }) {
-  const saldo = res.saldo;
-  const box = (bg, color, children) => (
-    <div style={{ background: bg, color, borderRadius: 16, padding: '12px 14px', marginBottom: 14, fontSize: 13 }}>{children}</div>
-  );
-  if (saldo === null || saldo === undefined)
-    return box('var(--c-F3F4F6)', 'var(--c-4B5563)', <><b>Cobro de Booking</b><div style={{ marginTop: 2 }}>No disponible por el momento.</div></>);
-  if (!(saldo > 0)) return box('var(--c-ECFDF5)', 'var(--c-047857)', <b>Sin saldo pendiente ✓</b>);
-  return box(
-    'var(--c-FFFBEB)',
-    'var(--c-92400E)',
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-      <span>
-        Saldo pendiente <b style={{ fontSize: 18 }}>{currency(saldo)}</b>
-      </span>
-      {onCobrar && (
-        <button type="button" onClick={onCobrar}
-          style={{ ...mainBtn, minHeight: 36, padding: '4px 16px', fontSize: 13, background: 'var(--c-10B981)', color: '#fff' }}>
-          Cobrar
-        </button>
-      )}
+// ── Mary, en una reserva que no cargó y sin montos a la vista: solo si hay algo que avisar ──
+// (Booking ya pagada, o un pago pendiente sin decir cuánto). En las demás no se muestra nada de plata.
+function PagoSinMontos({ res }) {
+  const activa = res.status === 'por_llegar' || res.status === 'hospedado';
+  const box = (bg, color, titulo, texto) => (
+    <div style={{ background: bg, color, borderRadius: 16, padding: '12px 14px', marginBottom: 14, fontSize: 13, lineHeight: 1.4 }}>
+      <b style={{ fontSize: 14 }}>{titulo}</b>
+      <div style={{ marginTop: 2 }}>{texto}</div>
     </div>
   );
+  if (activa && res.debe)
+    return box('var(--c-FEF3C7)', 'var(--c-92400E)', 'Tiene un pago pendiente',
+      res.status === 'hospedado' ? 'Avísale a Gian o a Marce antes de que se vaya.' : 'Avísale a Gian o a Marce cuando llegue.');
+  if (activa && res.source === 'Booking' && res.debe === false)
+    return box('var(--c-ECFDF5)', 'var(--c-047857)', 'Reserva ya pagada en su totalidad ✓', 'No hay que cobrarle nada.');
+  return null;
 }
