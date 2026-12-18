@@ -14,7 +14,7 @@ import { LATE_COLORS } from '../ui/LateBadge';
 import { LatePicker } from './LatePicker';
 import { lateHour, lateCostOf, findConflicts, calcStayTotal, isFreeStay } from '../../lib/reservations';
 import { freeStayText, noGratoQuien } from '../../lib/voice';
-import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf, splitPaid } from '../../lib/groups';
+import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf, repartirCobro } from '../../lib/groups';
 import { GROUP_COLORS } from '../ui/GroupBadge';
 import { quoteRoom, pricingMatches } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
@@ -250,7 +250,14 @@ export function ResDrawer({
     setAddSaving(false);
     if (ok) setAddOpen(false);
   };
-  const groupSaldo = inGroup ? balanceOf(members) : 0;
+  // Plata del grupo: las habitaciones canceladas no cuentan
+  const vivas = members.filter((m) => m.status !== 'cancelada');
+  const enGrupo = inGroup && vivas.length > 1 && res.status !== 'cancelada';
+  const groupSaldo = inGroup ? balanceOf(vivas) : 0;
+  // Mary en un grupo que no cargó ella: conoce el saldo de cada habitación, no los montos
+  const sinTotales = vivas.some((m) => m.sinMontos);
+  const [eqPay, setEqPay] = useState(null); // su cobro: 'group' o 'room'
+  useEffect(() => setEqPay(null), [res?.id]);
   const toCheckIn = members.filter((m) => m.status === 'por_llegar');
   const toCheckOut = members.filter((m) => m.status === 'hospedado');
   // Cobro rápido desde el panel: 'room' (esta habitación) o 'group' (saldo de todo el grupo)
@@ -260,25 +267,17 @@ export function ResDrawer({
   const [paySaving, setPaySaving] = useState(false);
   useEffect(() => setPayMode(null), [res?.id]);
   // Totales del grupo (para "Hasta 50%" / "Total" del grupo)
-  const groupTotal = members.reduce((s, m) => s + (Number(m.totalAmount) || 0), 0);
-  const groupPaid = members.reduce((s, m) => s + (Number(m.paid) || 0), 0);
+  const groupTotal = vivas.reduce((s, m) => s + (Number(m.totalAmount) || 0), 0);
+  const groupPaid = vivas.reduce((s, m) => s + (Number(m.paid) || 0), 0);
   // Reparte lo que se cobra ahora entre las habitaciones que deben, según el saldo de cada una
   // (la del titular primero: ahí va el redondeo). Ninguna queda pagando más que su total.
   const groupPagos = (target, method) => {
-    const owing = [...members]
+    const owing = [...vivas]
       .sort((a, b) => (b.grupoTitular ? 1 : 0) - (a.grupoTitular ? 1 : 0))
       .filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
-    let left = Math.max(0, Math.min(target - groupPaid, groupSaldo));
+    const left = Math.max(0, Math.min(target - groupPaid, groupSaldo));
     if (!owing.length || left <= 0) return [];
-    const debts = owing.map((m) => (Number(m.totalAmount) || 0) - (Number(m.paid) || 0));
-    const parts = splitPaid(left, debts).map((x, i) => Math.min(x, debts[i]));
-    // Si el redondeo dejó algo sin ubicar, va a la siguiente que todavía deba
-    let rest = left - parts.reduce((a, b) => a + b, 0);
-    for (let i = 0; rest > 0 && i < parts.length; i++) {
-      const add = Math.min(rest, debts[i] - parts[i]);
-      parts[i] += add;
-      rest -= add;
-    }
+    const parts = repartirCobro(left, owing.map((m) => (Number(m.totalAmount) || 0) - (Number(m.paid) || 0)));
     return owing
       .map((m, i) => ({ id: m.id, room: m.room, add: parts[i], paid: (Number(m.paid) || 0) + parts[i], paymentMethod: method }))
       .filter((x) => x.add > 0);
@@ -1083,11 +1082,32 @@ export function ResDrawer({
             <NotaEquipoBox key={res.id} res={res} onSave={onNotaEquipo} />
           )}
 
+          {/* GRUPO: en grande lo de todo el grupo, chico lo de esta habitación */}
+          {enGrupo && (
+            <GrupoSaldo
+              res={res} vivas={vivas} sinTotales={sinTotales} pmLabel={pmLabel}
+              cobrando={payMode || eqPay}
+              onCobrar={sinTotales ? (equipo?.onCobrarGrupo ? setEqPay : null) : onPay ? openPay : null}
+            />
+          )}
+          {enGrupo && eqPay && (
+            <CobroEquipo
+              key={eqPay}
+              titulo={eqPay === 'group' ? 'Cobrar al grupo' : `Cobrar ${res.room}`}
+              deben={(eqPay === 'group' ? vivas : [res]).filter((m) => deudaDe(m) > 0)}
+              pmLabel={pmLabel}
+              onClose={() => setEqPay(null)}
+              onSave={async (partes, forma) => {
+                await equipo.onCobrarGrupo(partes, forma);
+                setEqPay(null); // si alguna falló, el saldo de arriba ya muestra lo que falta
+              }}
+            />
+          )}
           {res.sinMontos ? (
-            <EquipoSaldo res={res} onCobrar={equipo?.onCobrar} pmLabel={pmLabel} />
+            enGrupo ? null : <EquipoSaldo res={res} onCobrar={equipo?.onCobrar} pmLabel={pmLabel} />
           ) : (<>
           {/* FILA INFERIOR: Bloque masivo del Total General */}
-          {!corta && <div
+          {!corta && !enGrupo && <div
             style={{
               background: 'var(--card)',
               borderRadius: 16,
@@ -1113,7 +1133,7 @@ export function ResDrawer({
               {currency(res.totalAmount)}
             </div>
           </div>}
-          {isFreeStay(res) ? (
+          {enGrupo ? null : isFreeStay(res) ? (
             // Sin cargo (noches gratis que cubren todo…): no es "pagado", no hubo pago
             <div
               style={{
@@ -1279,7 +1299,7 @@ export function ResDrawer({
             const paid = Number(res.paid) || 0;
             const half = Math.round(total / 2);
             const isGroupPay = payMode === 'group';
-            const owing = members.filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
+            const owing = vivas.filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
             const gHalf = Math.round(groupTotal / 2);
             const gPlan = isGroupPay ? groupPagos(payTarget, payMethod) : [];
             const cobra = isGroupPay ? gPlan.reduce((s, x) => s + x.add, 0) : Math.max(0, payTarget - paid);
@@ -1359,41 +1379,6 @@ export function ResDrawer({
             );
           })()}
 
-          {inGroup && payMode !== 'group' && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                fontSize: 12,
-                color: GROUP_COLORS.txt,
-                padding: '6px 4px 10px',
-                marginBottom: 6,
-              }}
-            >
-              {groupSaldo > 0 ? (
-                <span style={{ fontWeight: 700 }}>
-                  {ic('link', 14)}Saldo del grupo: <b style={{ whiteSpace: 'nowrap' }}>{currency(groupSaldo)}</b>
-                </span>
-              ) : (
-                members.every(isFreeStay) ? (
-                  <span style={{ fontWeight: 800, color: 'var(--c-6D28D9)' }}>{ic('link', 14)}Grupo sin cargo {ic('gift', 14)}</span>
-                ) : (
-                  <span style={{ fontWeight: 800, color: 'var(--c-047857)' }}>{ic('link', 14)}Grupo pagado completo ✓</span>
-                )
-              )}
-              {groupSaldo > 0 && onPay && (
-                <button
-                  type="button"
-                  onClick={() => openPay('group')}
-                  style={{ ...mainBtn, minHeight: 34, padding: '4px 14px', fontSize: 12, background: GROUP_COLORS.solid, color: '#fff', whiteSpace: 'nowrap' }}
-                >
-                  <Icon name="link" size={16} />Cobrar al grupo
-                </button>
-              )}
-            </div>
-          )}
           </>)}
 
           {(res.requiresInvoice || res.notes) && (
@@ -1824,6 +1809,135 @@ const blLink = (color) => ({
   textDecoration: 'underline',
   alignSelf: 'center',
 });
+
+// ── GRUPO ─────────────────────────────────────────────────────────────────────
+// Cuánto debe una habitación (null = la cobra Booking y Mary no ve el monto)
+const deudaDe = (m) =>
+  m.sinMontos
+    ? m.saldo === null || m.saldo === undefined ? null : Math.max(0, Number(m.saldo) || 0)
+    : Math.max(0, (Number(m.totalAmount) || 0) - (Number(m.paid) || 0));
+
+// Saldo del grupo en grande con su botón; abajo, en chico, el de la habitación abierta
+function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
+  const deudas = vivas.map(deudaDe);
+  const saldo = deudas.reduce((s, d) => s + (d || 0), 0);
+  const booking = vivas.filter((m, i) => deudas[i] === null).map((m) => m.room);
+  const total = vivas.reduce((s, m) => s + (Number(m.totalAmount) || 0), 0);
+  const pagado = vivas.reduce((s, m) => s + (Number(m.paid) || 0), 0);
+  const gratis = !sinTotales && vivas.every(isFreeStay);
+  const mia = deudaDe(res);
+  const soloBooking = booking.length === vivas.length;
+  const debe = saldo > 0;
+  const tono = soloBooking
+    ? { bg: 'var(--c-F3F4F6)', txt: 'var(--c-4B5563)' }
+    : debe
+    ? { bg: 'var(--c-FEF3C7)', txt: 'var(--c-92400E)' }
+    : gratis
+    ? { bg: 'var(--c-F5F3FF)', txt: 'var(--c-6D28D9)' }
+    : { bg: 'var(--c-D1FAE5)', txt: 'var(--c-047857)' };
+  const chico = { fontSize: 11.5, color: 'var(--c-6B7280)' };
+  return (
+    <div data-grupo-saldo style={{ marginBottom: 14 }}>
+      <div style={{ background: tono.bg, color: tono.txt, borderRadius: 16, padding: '14px 16px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
+              {ic('link', 13)}
+              {soloBooking ? 'Cobro de Booking' : debe ? 'Saldo del grupo' : gratis ? 'Grupo sin cargo' : sinTotales ? 'Grupo sin saldo pendiente ✓' : 'Grupo pagado completo ✓'}
+            </div>
+            {soloBooking ? (
+              <div style={{ fontSize: 13, marginTop: 2 }}>No disponible por el momento.</div>
+            ) : debe ? (
+              <div style={{ fontWeight: 800, fontSize: 28, lineHeight: 1.15, color: 'var(--c-B45309)', marginTop: 2 }}>{currency(saldo)}</div>
+            ) : !sinTotales && !gratis ? (
+              <div style={{ fontWeight: 800, fontSize: 24, lineHeight: 1.15, marginTop: 2 }}>{currency(pagado)}</div>
+            ) : null}
+          </div>
+          {debe && !sinTotales && (
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <div style={chico}>Pagado <b style={{ color: 'var(--ink)' }}>{currency(pagado)}</b></div>
+              <div style={{ ...chico, marginTop: 2 }}>de {currency(total)}</div>
+            </div>
+          )}
+        </div>
+        {booking.length > 0 && !soloBooking && (
+          <div style={{ fontSize: 12, marginTop: 4 }}>Sin contar {booking.join(', ')}: lo cobra Booking.</div>
+        )}
+        {debe && onCobrar && !cobrando && (
+          <button type="button" onClick={() => onCobrar('group')}
+            style={{ ...mainBtn, width: '100%', marginTop: 10, background: GROUP_COLORS.solid, color: '#fff' }}>
+            <Icon name="link" size={17} />Cobrar al grupo
+          </button>
+        )}
+      </div>
+      {!soloBooking && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '8px 4px 0 16px', minHeight: 32, fontSize: 12.5, color: 'var(--c-6B7280)' }}>
+          <span style={{ minWidth: 0 }}>
+            Esta habitación ({res.room}):{' '}
+            {mia === null ? 'la cobra Booking' : mia > 0 ? (
+              <>debe <b style={{ color: 'var(--c-B45309)' }}>{currency(mia)}</b>{!res.sinMontos && <> de {currency(res.totalAmount)}</>}</>
+            ) : !res.sinMontos && isFreeStay(res) ? 'sin cargo' : (
+              <><b style={{ color: 'var(--c-047857)' }}>{res.sinMontos ? 'sin saldo' : 'pagada'} ✓</b>
+                {!res.sinMontos && <> {currency(res.paid)}{res.paymentMethod ? ` · ${pmLabel[res.paymentMethod] || res.paymentMethod}` : ''}</>}</>
+            )}
+            {!res.sinMontos && cobraBooking(res) && <> · nos transfiere el {payoutText(bookingPayout(res.checkOut))}</>}
+          </span>
+          {/* Si es la única que debe, alcanza con el botón grande */}
+          {mia > 0 && mia < saldo && onCobrar && !cobrando && (
+            <button type="button" onClick={() => onCobrar('room')}
+              style={{ ...mainBtn, minHeight: 34, padding: '4px 12px', fontSize: 12.5, background: 'var(--card)', border: '1px solid var(--line)', color: 'var(--c-047857)', flexShrink: 0 }}>
+              Cobrar {res.room}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Cobro de Mary en un grupo: un monto que se reparte solo entre las habitaciones que deben
+function CobroEquipo({ titulo, deben, pmLabel, onSave, onClose }) {
+  const saldo = deben.reduce((s, m) => s + deudaDe(m), 0);
+  const [monto, setMonto] = useState(String(saldo));
+  const [forma, setForma] = useState('efectivo');
+  const [saving, setSaving] = useState(false);
+  const m = Number(monto) || 0;
+  const ok = m > 0 && m <= saldo;
+  const partes = ok ? repartirCobro(m, deben.map(deudaDe)).map((x, i) => ({ res: deben[i], monto: x })).filter((x) => x.monto > 0) : [];
+  const campo = { border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', background: 'var(--card)', color: 'var(--ink)' };
+  const save = async () => {
+    if (!ok || saving) return;
+    setSaving(true);
+    await onSave(partes, forma);
+    setSaving(false);
+  };
+  return (
+    <div className="pop-in" style={{ background: 'var(--c-F0FDF4)', border: '1.5px solid var(--c-A7F3D0)', borderRadius: 16, padding: 12, marginBottom: 14 }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>{titulo}</div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input type="number" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} aria-label="Monto a cobrar"
+          style={{ ...campo, flex: 1, minWidth: 0, padding: '8px 10px', fontSize: 16 }} />
+        <select value={forma} onChange={(e) => setForma(e.target.value)} aria-label="Forma de pago" style={{ ...campo, padding: 8, fontSize: 13 }}>
+          {Object.entries(pmLabel).filter(([k]) => k !== 'vcc' && k !== 'booking').map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+      </div>
+      {m > saldo && <div style={{ fontSize: 12, color: 'var(--c-DC2626)', marginTop: 6 }}>Es más que el saldo ({currency(saldo)}).</div>}
+      {partes.length > 1 && (
+        <div style={{ fontSize: 12, color: 'var(--c-065F46)', marginTop: 8 }}>{partes.map((x) => `${x.res.room} ${currency(x.monto)}`).join(' · ')}</div>
+      )}
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <button type="button" onClick={save} disabled={!ok || saving}
+          style={{ ...mainBtn, flex: 2, minHeight: 40, fontSize: 13, background: ok ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}>
+          {saving ? 'Guardando…' : 'Guardar cobro'}
+        </button>
+        <button type="button" onClick={onClose}
+          style={{ ...mainBtn, flex: 1, minHeight: 40, fontSize: 13, background: 'var(--card)', border: '1px solid var(--c-E5E7EB)', color: 'var(--c-374151)' }}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
 
 // ── Paso 9: saldo de una reserva que no cargó Mary (sin ver montos: solo el saldo y cobrarlo) ──
 function EquipoSaldo({ res, onCobrar, pmLabel }) {

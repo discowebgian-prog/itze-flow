@@ -112,6 +112,20 @@ export const newGroupId = () => {
   });
 };
 
+// Reparte un cobro entre habitaciones que deben, según lo que debe cada una.
+// Ninguna recibe más que su deuda; el redondeo va a la primera que todavía deba.
+export function repartirCobro(monto, deudas) {
+  const parts = splitPaid(monto, deudas).map((x, i) => Math.min(x, deudas[i]));
+  let rest = monto - parts.reduce((a, b) => a + b, 0);
+  for (let i = 0; rest > 0 && i < parts.length; i++) {
+    const add = Math.min(rest, deudas[i] - parts[i]);
+    parts[i] += add;
+    rest -= add;
+  }
+  // Centavos prolijos (sin 0.30000000004)
+  return parts.map((x) => Math.round(x * 100) / 100);
+}
+
 // Saldo de una lista de reservas
 export const balanceOf = (list) =>
   list.reduce((s, r) => s + Math.max(0, (Number(r.totalAmount) || 0) - (Number(r.paid) || 0)), 0);
