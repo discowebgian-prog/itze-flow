@@ -441,7 +441,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
 
   // Movimientos de Mary con reservas (paso 9, solo dueños): los que faltan ver quedan hasta tocar "Visto";
   // los vistos de hoy quedan abajo en gris y al día siguiente se limpian (como Limpieza)
-  const MOV_I = { nueva: 'cal', edicion: 'pencil', cancelacion: 'alert', checkin: 'rin', checkout: 'rout', cobro: 'check', nota: 'pencil', cotizacion: 'calc', cotizacion_dejada: 'calc', cotizacion_sin_lugar: 'calc', documento: 'pencil' };
+  const MOV_I = { nueva: 'cal', edicion: 'pencil', cancelacion: 'alert', checkin: 'rin', checkout: 'rout', cobro: 'check', nota: 'pencil', cotizacion: 'calc', cotizacion_dejada: 'calc', cotizacion_sin_lugar: 'calc', documento: 'camera' };
   const movSec = () => {
     if (!own || !movs.length) return null;
     const pend = movs.filter((m) => !m.visto), vis = movs.filter((m) => m.visto);
@@ -730,7 +730,6 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         {view === 'mary' ? (closed ? <div className="closed"><I n="check" c="g" /> Día cerrado · Gracias por todo 💛</div> : all ? <button className="btn fin2" onClick={() => role === 'mary' && setFin(pendNames.length ? 'warn' : 'first')}><I n="moon" /> Cerrar el día</button> : null) : null}
       </div>
       {movSec()}
-      {own ? <UsoMary movs={movs} /> : null}
       {view === 'owner'
         ? <>{obsSec('am', <><I n="pencil" />Avisos de Mary</>, obsM)}{obsSec('mm', <><I n="megaphone" />Mensajes para Mary</>, obsO)}</>
         : <>{obsSec('mt', <><I n="megaphone" />Mensajes para ti</>, obsO)}{obsSec('la', <><I n="pencil" />Lo que anotaste hoy</>, obsM)}</>}
@@ -745,6 +744,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       {view === 'owner' ? sec('man', <><I n="moon" />{tmLibre ? 'Para mañana (Mary libre)' : 'Para mañana'}</>, srt(tareas.filter(onTm)), 'man') : null}
       {view === 'owner' ? sec('prog', <><I n="cal" />Programadas</>, srt(tareas.filter((x) => x.tipo === 'programada' && ((x.dias_semana && x.dias_semana.length) || x.fecha >= t))), 'prog') : null}
       {view === 'owner' && !closed && !libre ? <div className="muted" style={{ margin: '8px 4px' }}>Cierre del día: pendiente</div> : null}
+      {own ? <UsoMary movs={movs} /> : null}
       {!supTop ? supSec() : null}
       {view === 'owner' && closed ? (pendNames.length
         ? <div className="card endo"><I n="alert" c="r" /> Mary cerró el día con {pendNames.length} pendiente{pendNames.length > 1 ? 's' : ''}. Pasan para mañana.</div>

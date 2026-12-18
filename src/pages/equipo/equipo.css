@@ -69,3 +69,10 @@
 .eq .eq-dias button.on span { color: #fff; }
 .eq .eq-dias button.on .ic { opacity: 1; }
 .eq .eq-usob { font-size: 14px; color: var(--ink-2, inherit); margin-top: 2px; line-height: 1.35; }
+.eq .eq-mes { display: flex; align-items: center; gap: 8px; }
+.eq .eq-mes h2 { flex: 1; min-width: 0; }
+.eq .eq-mes button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--fill); color: var(--acc); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.eq .eq-mes button:disabled { opacity: .35; cursor: default; }
+.eq .eq-cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 8px; }
+.eq .eq-cifras b { display: block; font-size: 28px; line-height: 1.1; }
+.eq .eq-cifras span { display: block; font-size: 13px; line-height: 1.25; color: var(--ink-2, inherit); margin-top: 2px; }

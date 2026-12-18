@@ -4,6 +4,7 @@
 --
 -- · equipo_cotizaciones: una fila por cotización del equipo (hasta dónde llegó, si la terminó, si reservó).
 -- · lecturas_documento: una fila por foto que lee Claude (de todos), con su costo. Sin datos del huésped.
+-- · equipo_gestion(mes): check-ins, reservas y procesos completos del equipo (solo dueños).
 -- · Los avisos salen por equipo_movimientos (disparador equipo_aviso_movimiento, que ya existe).
 -- · Cada minuto se cierran las cotizaciones quietas (por si cerró la app a mitad de camino).
 
@@ -161,16 +162,82 @@ $$;
 revoke all on function public.lectura_termina(uuid, boolean, text, integer, integer, numeric) from public, anon;
 grant execute on function public.lectura_termina(uuid, boolean, text, integer, integer, numeric) to authenticated;
 
+-- 3) Gestión del mes (para un bono o premio): check-ins, reservas y procesos completos de cada persona del equipo
+--    Si carga a alguien que ya está en el hostel ("Hospedado"), esa reserva lleva el check-in incluido.
+alter table public.equipo_movimientos add column if not exists con_checkin boolean not null default false;
+
+create or replace function public.reservas_equipo_movimiento() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  n jsonb := to_jsonb(new);
+  o jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) else null end;
+  t text;
+  pag_n numeric := coalesce(nullif(n->>'monto_pagado', '')::numeric, 0);
+  pag_o numeric := coalesce(nullif(o->>'monto_pagado', '')::numeric, 0);
+  monto numeric := null;
+  sin_firma text[] := array['modificado_por', 'actualizado_en'];
+begin
+  if auth.uid() is null or public.es_dueno() then return null; end if;
+  if tg_op = 'INSERT' then t := 'nueva'; monto := nullif(n->>'monto', '')::numeric;
+  elsif (n->>'estado') is distinct from (o->>'estado') and n->>'estado' = 'hospedado' then t := 'checkin';
+  elsif (n->>'estado') is distinct from (o->>'estado') and n->>'estado' = 'finalizada' then t := 'checkout';
+  elsif (n->>'estado') is distinct from (o->>'estado') and n->>'estado' in ('cancelada', 'eliminada') then t := 'cancelacion';
+  elsif pag_n > pag_o then t := 'cobro'; monto := pag_n - pag_o;
+  elsif coalesce(n->>'nota_equipo', '') is distinct from coalesce(o->>'nota_equipo', '')
+        and (n - sin_firma - 'nota_equipo') is not distinct from (o - sin_firma - 'nota_equipo') then t := 'nota';
+  elsif (n - sin_firma) is distinct from (o - sin_firma) then t := 'edicion';
+  else return null;
+  end if;
+  insert into public.equipo_movimientos (propiedad, reserva_id, tipo, huesped, habitacion, fecha_ingreso, fecha_salida,
+                                         canal, monto, pagado, forma_pago, por_nombre, por_usuario, nota, con_checkin)
+  values (coalesce(nullif(n->>'propiedad', ''), 'hostel'), n->>'id', t, n->>'huesped', n->>'habitacion',
+          left(n->>'fecha_ingreso', 10), left(n->>'fecha_salida', 10), n->>'canal', monto,
+          case when t = 'nueva' then pag_n end, n->>'forma_pago', public.mi_nombre(), auth.uid(),
+          case when t in ('nota', 'nueva') then nullif(n->>'nota_equipo', '') end,
+          t = 'nueva' and n->>'estado' = 'hospedado');
+  return null;
+end $$;
+revoke all on function public.reservas_equipo_movimiento() from public, anon, authenticated;
+
+-- Un grupo cuenta como uno (aunque sean varias habitaciones). Las canceladas o eliminadas no cuentan: van en "caidas".
+-- Proceso completo = la cargó y también le hizo el check-in la misma persona; cuenta en el mes del check-in.
+create or replace function public.equipo_gestion(p_mes date) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with lim as (
+    select (date_trunc('month', p_mes)::timestamp at time zone 'America/Merida') as desde,
+           ((date_trunc('month', p_mes) + interval '1 month')::timestamp at time zone 'America/Merida') as hasta
+  ), m as (
+    select mv.por_usuario, mv.por_nombre, mv.tipo, mv.con_checkin, coalesce(r.grupo_id, r.id) as gestion,
+           r.estado in ('cancelada', 'eliminada') as caida, coalesce(r.cargada_por = mv.por_usuario, false) as suya
+    from public.equipo_movimientos mv
+    join public.reservas r on r.id::text = mv.reserva_id
+    cross join lim
+    where public.es_dueno() and mv.tipo in ('nueva', 'checkin') and mv.por_usuario is not null
+      and mv.creado_en >= lim.desde and mv.creado_en < lim.hasta
+  ), p as (
+    select por_usuario, max(por_nombre) as nombre,
+           count(distinct gestion) filter (where not caida and (tipo = 'checkin' or con_checkin)) as checkins,
+           count(distinct gestion) filter (where not caida and tipo = 'nueva') as reservas,
+           count(distinct gestion) filter (where not caida and suya and (tipo = 'checkin' or con_checkin)) as completas,
+           count(distinct gestion) filter (where caida and tipo = 'nueva') as caidas
+    from m group by por_usuario
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('nombre', nombre, 'checkins', checkins, 'reservas', reservas,
+                                               'completas', completas, 'caidas', caidas) order by nombre), '[]'::jsonb) from p;
+$$;
+revoke all on function public.equipo_gestion(date) from public, anon;
+grant execute on function public.equipo_gestion(date) to authenticated;
+
 commit;
 
--- 3) El reloj: cada minuto cierra las quietas; una vez por día borra el historial viejo de ese reloj
+-- 4) El reloj: cada minuto cierra las quietas; una vez por día borra el historial viejo de ese reloj
 select cron.schedule('equipo-cotizaciones', '* * * * *', 'select public.equipo_cotizaciones_cerrar();');
 select cron.schedule('equipo-cotizaciones-historial', '20 9 * * *',
   $$delete from cron.job_run_details where end_time < now() - interval '2 days' and jobid in (select jobid from cron.job where jobname = 'equipo-cotizaciones')$$);
 
 notify pgrst, 'reload schema';
 
--- Comprobar: 2 tablas, 5 funciones y 2 relojes.
+-- Comprobar: 2 tablas, 6 funciones y 2 relojes.
 select 'tabla' as que, tablename::text as nombre from pg_tables where schemaname = 'public' and tablename in ('equipo_cotizaciones', 'lecturas_documento')
-union all select 'función', proname::text from pg_proc where proname in ('_equipo_cotizacion_avisar', 'equipo_cotizacion', 'equipo_cotizaciones_cerrar', 'lectura_empieza', 'lectura_termina')
+union all select 'función', proname::text from pg_proc where proname in ('_equipo_cotizacion_avisar', 'equipo_cotizacion', 'equipo_cotizaciones_cerrar', 'lectura_empieza', 'lectura_termina', 'equipo_gestion')
 union all select 'reloj', jobname::text from cron.job where jobname like 'equipo-cotizaciones%';
