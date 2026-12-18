@@ -253,7 +253,7 @@ export function ResDrawer({
   // Plata del grupo: las habitaciones canceladas no cuentan
   const vivas = members.filter((m) => m.status !== 'cancelada');
   const enGrupo = inGroup && vivas.length > 1 && res.status !== 'cancelada';
-  // Alguna habitación sin montos a la vista (Mary: Booking o ya finalizada)
+  // Alguna habitación sin montos a la vista (Mary: Booking, futura u hospedada)
   const sinTotales = vivas.some((m) => m.sinMontos);
   const toCheckIn = members.filter((m) => m.status === 'por_llegar');
   const toCheckOut = members.filter((m) => m.status === 'hospedado');
@@ -1776,8 +1776,8 @@ function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
 }
 
 // Recuadro para cobrar: el mismo para dueños y Mary, en una reserva común o en un grupo.
-// Sin pagos todavía se elige la mitad o todo; si ya pagaron algo, "Cobrar saldo pendiente".
-// "Cobrar otro monto" es para cuando dan solo una parte: en un grupo se reparte entre las que deben.
+// El monto arranca en blanco y se puede escribir cualquiera; los botones de arriba lo completan de un toque
+// (la mitad o todo si no hay pagos; si ya pagaron algo, el saldo pendiente). En un grupo se reparte entre las que deben.
 function CobroBox({ titulo, habitaciones, formaInicial, pmLabel, onSave, onClose }) {
   // La del titular primero: ahí va el redondeo
   const deben = [...habitaciones].sort((a, b) => (b.grupoTitular ? 1 : 0) - (a.grupoTitular ? 1 : 0)).filter((m) => deudaDe(m) > 0);
@@ -1785,11 +1785,11 @@ function CobroBox({ titulo, habitaciones, formaInicial, pmLabel, onSave, onClose
   // Si no se conocen los montos (Mary, sin equipo_ver_pagado.sql), se cobra el saldo
   const sinPagos = habitaciones.every((m) => !m.sinMontos && !(Number(m.paid) > 0));
   const formas = Object.entries(pmLabel).filter(([k]) => k !== 'vcc' && k !== 'booking');
-  const [modo, setModo] = useState('todo'); // 'todo' | 'mitad' | 'otro'
-  const [otro, setOtro] = useState('');
+  const [texto, setTexto] = useState(''); // lo que paga ahora
   const [forma, setForma] = useState(formas.some(([k]) => k === formaInicial) ? formaInicial : 'efectivo');
   const [saving, setSaving] = useState(false);
-  const monto = modo === 'otro' ? Number(otro) || 0 : modo === 'mitad' ? Math.round(saldo / 2) : saldo;
+  const monto = Number(texto) || 0;
+  const rapidos = sinPagos ? [['La mitad', Math.round(saldo / 2)], ['Todo', saldo]] : [['Saldo pendiente', saldo]];
   const ok = monto > 0 && monto <= saldo;
   const partes = ok
     ? repartirCobro(monto, deben.map(deudaDe)).map((x, i) => ({ res: deben[i], monto: x })).filter((x) => x.monto > 0)
@@ -1805,45 +1805,38 @@ function CobroBox({ titulo, habitaciones, formaInicial, pmLabel, onSave, onClose
   return (
     <div className="pop-in" data-cobro style={{ background: 'var(--c-F0FDF4)', border: '1.5px solid var(--c-A7F3D0)', borderRadius: 16, padding: 12, marginBottom: 14 }}>
       <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>{titulo}</div>
-      {sinPagos && modo !== 'otro' && (
-        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-          {[['mitad', 'Cobrar la mitad'], ['todo', 'Cobrar todo']].map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setModo(k)}
-              style={{ ...mainBtn, flex: 1, minHeight: 38, fontSize: 13, border: '1.5px solid var(--c-10B981)', background: modo === k ? 'var(--c-10B981)' : 'var(--c-D1FAE5)', color: modo === k ? '#fff' : 'var(--c-065F46)' }}>
-              {l}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+        {rapidos.map(([l, v]) => {
+          const on = monto === v;
+          return (
+            <button key={l} type="button" onClick={() => setTexto(String(v))}
+              style={{ ...mainBtn, flex: 1, minHeight: 42, gap: 6, fontSize: 13, border: '1.5px solid var(--c-10B981)', background: on ? 'var(--c-D1FAE5)' : 'var(--card)', color: 'var(--c-065F46)' }}>
+              {on && <Icon name="tick" size={14} />}{l} <b>{currency(v)}</b>
             </button>
-          ))}
-        </div>
-      )}
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 40 }}>
-        {modo === 'otro' ? (
-          <input autoFocus type="number" inputMode="decimal" value={otro} onChange={(e) => setOtro(e.target.value)} placeholder="¿Cuánto paga?" aria-label="Monto a cobrar"
-            style={{ ...campo, flex: 1, minWidth: 0, padding: '8px 10px', fontSize: 16 }} />
-        ) : (
-          <span style={{ flex: 1, fontSize: 13, color: 'var(--c-374151)' }}>Cobra ahora <b style={{ fontSize: 17 }}>{currency(monto)}</b></span>
-        )}
+          );
+        })}
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <input type="number" inputMode="decimal" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Otro monto" aria-label="Cuánto paga ahora"
+          style={{ ...campo, flex: 1, minWidth: 0, padding: '9px 10px', fontSize: 16 }} />
         <select value={forma} onChange={(e) => setForma(e.target.value)} aria-label="Forma de pago" style={{ ...campo, padding: 8, fontSize: 13 }}>
           {formas.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
-      {modo === 'otro' && monto > saldo && <div style={{ fontSize: 12, color: 'var(--c-DC2626)', marginTop: 6 }}>Es más que el saldo ({currency(saldo)}).</div>}
+      {monto > saldo && <div style={{ fontSize: 12, color: 'var(--c-DC2626)', marginTop: 6 }}>Es más que el saldo ({currency(saldo)}).</div>}
       {partes.length > 1 && (
         <div style={{ fontSize: 12, color: 'var(--c-065F46)', marginTop: 6 }}>{partes.map((x) => `${x.res.room} ${currency(x.monto)}`).join(' · ')}</div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
         <button type="button" onClick={save} disabled={!ok || saving}
           style={{ ...mainBtn, flex: 2, minHeight: 42, fontSize: 13.5, background: ok ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}>
-          {saving ? 'Guardando…' : sinPagos || modo === 'otro' ? 'Guardar cobro' : 'Cobrar saldo pendiente'}
+          {saving ? 'Guardando…' : ok ? `Cobrar ${currency(monto)}` : 'Cobrar'}
         </button>
         <button type="button" onClick={onClose}
           style={{ ...mainBtn, flex: 1, minHeight: 42, fontSize: 13.5, background: 'var(--card)', border: '1px solid var(--c-E5E7EB)', color: 'var(--c-374151)' }}>
           Cancelar
         </button>
       </div>
-      <button type="button" className="tap" onClick={() => setModo(modo === 'otro' ? 'todo' : 'otro')}
-        style={{ ...mainBtn, width: '100%', minHeight: 34, marginTop: 4, padding: 0, fontSize: 12.5, background: 'none', color: 'var(--c-047857)' }}>
-        {modo === 'otro' ? `Cobrar los ${currency(saldo)}` : 'Cobrar otro monto'}
-      </button>
     </div>
   );
 }

@@ -69,7 +69,7 @@ export function rowToRes(item) {
   r.checkoutOriginal = item.checkout_original || null;
   r.propia = item.propia === true;
   r.saldo = item.saldo === undefined ? undefined : item.saldo === null ? null : Number(item.saldo);
-  // Ajenas: la base manda el total y lo pagado solo en las activas que no son de Booking (supabase/equipo_ver_pagado.sql)
+  // Ajenas: la base manda el total y lo pagado solo en las que llegan hoy (o atrasadas) y no son de Booking (supabase/equipo_ver_pagado.sql)
   r.sinMontos = item.propia === false && !('monto' in item);
   r.ajena = item.propia === false;
   return r;

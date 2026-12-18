@@ -1,6 +1,7 @@
 -- Mary ve el total y lo pagado de las reservas que no cargó ella (Gian, 18 dic 2026), para cobrar igual que los dueños.
--- Solo en reservas activas (por llegar y hospedadas) y que no son de Booking.
--- Siguen ocultos: tarifa, descuentos, costo del late check-out, notas internas, y los montos de las finalizadas y canceladas.
+-- Solo en las que llegan: por llegar con entrada hoy (o de antes, sin check-in) y que no son de Booking.
+-- Siguen ocultos: los montos de las futuras, hospedadas, finalizadas y canceladas (ahí solo ve el saldo, como antes),
+-- la tarifa, los descuentos, el costo del late check-out y las notas internas.
 -- No cambia datos: solo qué devuelve la función. Se puede correr más de una vez.
 -- Si se vuelve a correr equipo_reservas_mary.sql o lista_negra_motivo.sql, correr después este.
 -- Volver atrás: supabase/equipo_ver_pagado_volver_atras.sql
@@ -18,7 +19,8 @@ begin
            || jsonb_build_object('propia', false, 'saldo',
                 case when coalesce(j->>'canal', '') ilike '%booking%' then null
                      else greatest(coalesce(nullif(j->>'monto', '')::numeric, 0) - coalesce(nullif(j->>'monto_pagado', '')::numeric, 0), 0) end)
-           || case when coalesce(j->>'estado', 'por_llegar') in ('por_llegar', 'hospedado')
+           || case when coalesce(j->>'estado', 'por_llegar') = 'por_llegar'
+                    and left(coalesce(j->>'fecha_ingreso', '9999'), 10) <= to_char(now() at time zone 'America/Merida', 'YYYY-MM-DD')
                     and coalesce(j->>'canal', '') not ilike '%booking%'
                    then jsonb_build_object('monto', j->'monto', 'monto_pagado', j->'monto_pagado', 'forma_pago', j->'forma_pago')
                    else '{}'::jsonb end
