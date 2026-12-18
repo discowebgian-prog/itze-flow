@@ -51,6 +51,7 @@ export function ResForm({
   allRes = [],
   guestDecisions = [],
   focusDoc = false,
+  onSwitchRoom = null, // grupo, al editar: pasar a otra habitación del mismo grupo (reserva, { focusDoc })
   tarifas = [],
   initialRooms = null, // desde Cotizar: [{ room, guests }] → con 2 o más arranca como grupo
   fixedSource = '', // Equipo (paso 9): canal fijo ('Directo-Puerta'); solo se muestra ese
@@ -134,6 +135,32 @@ export function ResForm({
   const isTitRoom = inGroup && titular?.id === initial.id;
   // Sigue con los datos de quien reservó (todavía no se cargó el contacto de esta habitación)
   const wasPlaceholder = inGroup && !isTitRoom && !hasOwnContact(initial, members);
+
+  // Tocar otra habitación del grupo no mueve esta reserva: pasa a editar la otra.
+  // Si hay algo sin guardar, primero pregunta.
+  const firstF = useRef(f);
+  const [switchTo, setSwitchTo] = useState(null);
+  const siblingIn = (roomId) =>
+    inGroup && onSwitchRoom ? members.find((m) => m.id !== initial.id && m.room === roomId && m.status !== 'cancelada') : null;
+  const goSibling = (m) => onSwitchRoom(m, { focusDoc: !hasOwnContact(m, members) });
+  const askSibling = (m) => (JSON.stringify(f) === JSON.stringify(firstF.current) ? goSibling(m) : setSwitchTo(m));
+  const switchAsk = switchTo && (
+    <div className="pop-in" style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--c-FFFBEB)', border: '1.5px solid var(--c-FCD34D)' }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--c-92400E)', lineHeight: 1.4 }}>
+        Hay cambios en {initial?.room} sin guardar. Si pasás a {switchTo.room} ahora, se pierden.
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <button type="button" className="tap" onClick={() => setSwitchTo(null)}
+          style={{ flex: 1, minHeight: 44, border: 'none', borderRadius: 'var(--r-field)', background: 'var(--acc)', color: '#fff', fontFamily: 'inherit', fontWeight: 700, fontSize: 13.5, cursor: 'pointer' }}>
+          Seguir en {initial?.room}
+        </button>
+        <button type="button" className="tap" onClick={() => goSibling(switchTo)}
+          style={{ flex: 1, minHeight: 44, border: 'none', borderRadius: 'var(--r-field)', background: 'var(--fill)', color: 'var(--ink)', fontFamily: 'inherit', fontWeight: 700, fontSize: 13.5, cursor: 'pointer' }}>
+          Pasar sin guardar
+        </button>
+      </div>
+    </div>
+  );
 
   const applyScan = (scan) => {
     const name = (scan.fullName || [scan.firstName, scan.lastName].filter(Boolean).join(' ')).trim();
@@ -1369,7 +1396,8 @@ export function ResForm({
               const on = multiOn ? selRooms.includes(r.id) : f.room === r.id;
               // Ocupada en estas fechas (se puede elegir igual: aparece el aviso de conflicto)
               const choques = findConflicts(allRes, f.propertyId, r.id, f.checkIn, f.checkOut, initial?.id);
-              const busy = choques.length > 0;
+              const sibling = on ? null : siblingIn(r.id); // otra habitación de este grupo: se pasa a editarla
+              const busy = !sibling && choques.length > 0;
               const ring = busy ? 'var(--red)' : 'var(--acc)';
               return (
                 <button
@@ -1378,6 +1406,7 @@ export function ResForm({
                   onClick={() => {
                     if (multiOn) return toggleRoom(r.id);
                     if (on) return;
+                    if (sibling) return askSibling(sibling);
                     sv('room', r.id);
                     sv('companions', []);
                     sv('totalGuests', 1);
@@ -1387,7 +1416,7 @@ export function ResForm({
                     borderRadius: 'var(--r-field)',
                     border: 'none',
                     boxShadow: on ? `inset 0 0 0 2px ${ring}` : 'none',
-                    background: on ? (busy ? 'var(--c-FEF2F2)' : 'var(--acc-soft)') : 'var(--fill)',
+                    background: on ? (busy ? 'var(--c-FEF2F2)' : 'var(--acc-soft)') : sibling ? GROUP_COLORS.bg : 'var(--fill)',
                     fontFamily: 'inherit',
                     cursor: 'pointer',
                     lineHeight: 1.2,
@@ -1398,7 +1427,7 @@ export function ResForm({
                     style={{
                       fontSize: 16,
                       fontWeight: 700,
-                      color: on ? (busy ? 'var(--red)' : 'var(--acc)') : 'var(--ink)',
+                      color: on ? (busy ? 'var(--red)' : 'var(--acc)') : sibling ? GROUP_COLORS.txt : 'var(--ink)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -1411,16 +1440,22 @@ export function ResForm({
                   <div
                     style={{
                       fontSize: 11,
-                      fontWeight: busy ? 700 : 500,
-                      color: busy && on ? 'var(--red)' : 'var(--mut)',
+                      fontWeight: busy || sibling ? 700 : 500,
+                      color: busy && on ? 'var(--red)' : sibling ? GROUP_COLORS.txt : 'var(--mut)',
                     }}
                   >
-                    {busy ? (choques.some((c) => c.cerrada) ? 'Cerrada' : 'Ocupada') : `hasta ${r.maxGuests}`}
+                    {sibling ? 'Editar' : busy ? (choques.some((c) => c.cerrada) ? 'Cerrada' : 'Ocupada') : `hasta ${r.maxGuests}`}
                   </div>
                 </button>
               );
             })}
           </div>
+          {inGroup && onSwitchRoom && !switchTo && (
+            <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 8 }}>
+              Las verdes son del mismo grupo: tocá una para editar esa habitación.
+            </div>
+          )}
+          {switchAsk}
           {!initial?.id && (
             <button
               type="button"
