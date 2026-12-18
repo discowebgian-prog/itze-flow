@@ -1262,14 +1262,15 @@ export function ResDrawer({
             />
           )}
 
-          {(res.requiresInvoice || res.notes) && (
+          {(res.requiresInvoice || (res.notes && !equipo)) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', borderBottom: '.5px solid var(--line)', borderTop: '.5px solid var(--line)', marginBottom: 14, background: 'var(--c-FAFAFA)' }}>
               {res.requiresInvoice && (
                 <span style={{ fontSize: 12, color: 'var(--c-7C3AED)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Icon name="invoice" size={14} /> Solicita factura fiscal
                 </span>
               )}
-              {res.notes && (
+              {/* Solo los dueños */}
+              {res.notes && !equipo && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%', marginTop: 4 }}>
                   {/* Título en mayúsculas y pequeño como indicador */}
                   <span style={{ fontSize: 10, color: 'var(--c-B45309)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 5, textTransform: 'uppercase', letterSpacing: 0.4 }}>
