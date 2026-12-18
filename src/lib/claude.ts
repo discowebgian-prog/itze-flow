@@ -3,7 +3,7 @@
 import { supabase } from './supabase';
 
 // Habla con la función segura /api/claude y devuelve el texto de la respuesta.
-export async function askClaude({ messages, maxTokens, effort = undefined }) {
+export async function askClaude({ messages, maxTokens, effort = undefined, documento = undefined }) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw Object.assign(new Error('Tu sesión venció.'), { status: 401 });
 
@@ -15,7 +15,7 @@ export async function askClaude({ messages, maxTokens, effort = undefined }) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ messages, maxTokens, effort }),
+      body: JSON.stringify({ messages, maxTokens, effort, documento }),
     });
   } catch {
     throw new Error('Error de red al conectar con Claude.');

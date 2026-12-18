@@ -130,8 +130,9 @@ export function Step({ num, title, done = false, glow = false, boxRef = undefine
   );
 }
 
+// onPaso: avisa hasta dónde va la cotización (Equipo: para avisarles a los dueños)
 // sinWhatsApp: perfil de Mary (no habla con los huéspedes por WhatsApp): sin el paso del mensaje, más simple
-export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialIn = '', initialOut = '', sinWhatsApp = false }) {
+export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialIn = '', initialOut = '', sinWhatsApp = false, onPaso = null }) {
   // Arranca sin fechas: Personas aparece recién al elegir entrada y salida
   // (desde los días tocados del calendario llega con entrada y salida: va directo a Personas)
   const full0 = !!(initialIn && initialOut);
@@ -245,6 +246,24 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const missingPrice = items.some((it) => it.total === null);
   const total = items.reduce((s, it) => s + (it.total || 0), 0);
   const done = n > 0 && (planActive || left === 0) && items.length > 0 && !missingPrice;
+
+  // Hasta dónde va la cotización (Equipo: para los dueños). Empieza al elegir las fechas.
+  const menores = chicos + grandes;
+  const pasoKey = onPaso && n > 0 && !picking
+    ? JSON.stringify({
+        paso: done ? 'lista' : full || (short && !planActive) ? 'lugar' : !guests ? 'personas' : planActive || left === 0 ? 'precio' : 'habitaciones',
+        checkIn,
+        checkOut,
+        detail: guests
+          ? personas(guests) + (menores ? ` (${menores === 1 ? '1 menor' : menores + ' menores'})` : '') + (planActive ? ' · con cambio de habitación' : '')
+          : '',
+        rooms: done ? listY([...new Set(items.map((it) => it.room))]) : null,
+        total: done ? total : null,
+      })
+    : '';
+  useEffect(() => {
+    if (pasoKey) onPaso(JSON.parse(pasoKey));
+  }, [pasoKey]);
 
   // Deslizamientos del recorrido guiado
   const allPlaced = n > 0 && guests > 0 && !planActive && left === 0 && items.length > 0;

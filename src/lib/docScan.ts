@@ -33,8 +33,9 @@ const compressPhoto = async (file) => {
   }
 };
 
+// documento: { carga, reserva, habitacion, desde, hasta } para el registro de lecturas (supabase/uso_mary.sql)
 // Devuelve los datos leídos, o null si Claude no encontró datos en la foto.
-export async function scanDocument(file) {
+export async function scanDocument(file, documento = undefined) {
   const dataUrl = await compressPhoto(file);
   const raw = await askClaude({
     messages: [
@@ -48,6 +49,7 @@ export async function scanDocument(file) {
     ],
     maxTokens: 4000,
     effort: 'low',
+    documento,
   });
 
   const start = raw.indexOf('{');
