@@ -1313,7 +1313,7 @@ export function ResDrawer({
                 <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>
                   {isGroupPay
                     ? `Cobrar todo el grupo (${owing.map((m) => m.room).join(', ')})`
-                    : enGrupo ? `Cobrar solo esta habitación (${res.room})` : `Cobrar ${res.room}`}
+                    : enGrupo ? `Cobrar solo esta habitación (${res.room})` : 'Cobrar'}
                 </div>
                 {quick.length > 0 && (
                   <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
