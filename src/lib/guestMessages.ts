@@ -179,7 +179,7 @@ export function companionWelcome(name, room, pin, lang = 'es') {
 export const ROOM_DESC_EN = {
   P1: 'two queen beds + sofa bed',
   P2: 'two queen beds + sofa bed',
-  P3: 'two double beds + single bed',
+  P3: 'three double beds',
   P4: 'king bed + sofa bed',
   P5: 'two queen beds + sofa bed',
   P6: 'double bed',

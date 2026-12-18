@@ -16,7 +16,7 @@ export const PROPS = [
 export const ROOMS = [
   { id: 'P1', name: 'P1', maxGuests: 5 },
   { id: 'P2', name: 'P2', maxGuests: 5 },
-  { id: 'P3', name: 'P3', maxGuests: 5 }, // 2 matrimoniales + 1 individual (pasa a 6 con 3 matrimoniales)
+  { id: 'P3', name: 'P3', maxGuests: 6 }, // 3 matrimoniales (desde dic 2026)
   { id: 'P4', name: 'P4', maxGuests: 3 },
   { id: 'P5', name: 'P5', maxGuests: 5 },
   { id: 'P6', name: 'P6', maxGuests: 2 },
@@ -27,7 +27,7 @@ export const ROOMS = [
 export const ROOM_DESC = {
   P1: 'dos camas queen + sofá cama',
   P2: 'dos camas queen + sofá cama',
-  P3: 'dos camas matrimoniales + cama individual',
+  P3: 'tres camas matrimoniales',
   P4: 'cama king + sofá cama',
   P5: 'dos camas queen + sofá cama',
   P6: 'cama matrimonial',
@@ -36,11 +36,11 @@ export const ROOM_DESC = {
 // Camas de cada habitación, para la sugerencia de Cotizar (¿comparten cama? ¿usan el sofá cama?):
 //   camas: camas de verdad, sin el sofá cama (cuántos duermen sin compartir)
 //   plazas: cuántos entran en esas camas compartiendo · sofa: sofá camas (1 persona cada uno)
-// plazas + sofa = capacidad (maxGuests). P3 con 3 matrimoniales: { camas: 3, plazas: 6, sofa: 0 }.
+// plazas + sofa = capacidad (maxGuests).
 export const ROOM_BEDS = {
   P1: { camas: 2, plazas: 4, sofa: 1 },
   P2: { camas: 2, plazas: 4, sofa: 1 },
-  P3: { camas: 3, plazas: 5, sofa: 0 },
+  P3: { camas: 3, plazas: 6, sofa: 0 },
   P4: { camas: 1, plazas: 2, sofa: 1 },
   P5: { camas: 2, plazas: 4, sofa: 1 },
   P6: { camas: 1, plazas: 2, sofa: 0 },

@@ -952,8 +952,8 @@ export function ResForm({
         })),
       });
     if (!multiOn && !ctDone.personas && (ctRes.guestOptions.length || ctRes.askGuests)) {
-      const top = f.room ? ctCap(f.room) : 5;
-      const ns = ctRes.guestOptions.length ? ctRes.guestOptions : Array.from({ length: Math.min(top, 5) }, (_, i) => i + 1);
+      const top = f.room ? ctCap(f.room) : Math.max(...ROOMS.map((r) => r.maxGuests));
+      const ns = ctRes.guestOptions.length ? ctRes.guestOptions : Array.from({ length: top }, (_, i) => i + 1);
       qs.push({ k: 'personas', text: CONTAME.askPeople, opts: ns.map((n) => ({ label: String(n), go: () => ctGuests(n) })) });
     }
     if (isHostel && !multiOn && nights > 0 && (!f.room || conflicts.length > 0)) {
