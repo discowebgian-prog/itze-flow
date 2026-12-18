@@ -810,7 +810,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         onClose={() => setFin(null)} /> : null}
       {(canQuote || canOpen) && typeof document !== 'undefined' ? createPortal(<div style={{ fontFamily: 'var(--font)', color: 'var(--ink)', WebkitFontSmoothing: 'antialiased' }}>
         <AnimatePresence>{quoter && (
-          <Modal key="quoter" title="Cotizar" icon="calculator" onClose={() => { setQuoter(null); avisoCot.cerrar(); }} isMobile={isMobile} tall>
+          <Modal key="quoter" title="Cotizar" icon="calculator" onClose={() => { setQuoter(null); avisoCot.cerrar(); }} isMobile={isMobile} tall altoFijo>
             <Quoter sinWhatsApp allRes={data.allRes || []} tarifas={tarifas} initialIn={quoter.initialIn || ''} onPaso={avisoCot.paso} onClose={() => { setQuoter(null); avisoCot.cerrar(); }}
               onReserve={({ queue }) => { setQuoter(null); if (canBook) { avisoCot.alFormulario(); abrirReserva(queue); } else avisoCot.cerrar(); }} />
           </Modal>

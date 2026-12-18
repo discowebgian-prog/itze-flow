@@ -1550,7 +1550,7 @@ export default function AppMejorada() {
         </Modal>
       )}</AnimatePresence>
       <AnimatePresence>{quoterOpen && (
-        <Modal key="quoter" title="Cotizar" icon="calculator" onClose={() => setQuoterOpen(false)} isMobile={isMobile} tall>
+        <Modal key="quoter" title="Cotizar" icon="calculator" onClose={() => setQuoterOpen(false)} isMobile={isMobile} tall altoFijo>
           <Quoter
             allRes={res}
             tarifas={tarifas}
