@@ -14,7 +14,7 @@ import { LATE_COLORS } from '../ui/LateBadge';
 import { LatePicker } from './LatePicker';
 import { lateHour, lateCostOf, findConflicts, calcStayTotal, isFreeStay } from '../../lib/reservations';
 import { freeStayText, noGratoQuien } from '../../lib/voice';
-import { groupOf, groupTitular, groupName, hasOwnContact, balanceOf, repartirCobro } from '../../lib/groups';
+import { groupOf, groupTitular, groupName, hasOwnContact, repartirCobro } from '../../lib/groups';
 import { GROUP_COLORS } from '../ui/GroupBadge';
 import { quoteRoom, pricingMatches } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
@@ -151,7 +151,7 @@ export function ResDrawer({
   onAddRoom,
   onUngroup,
   tarifas = [],
-  equipo = null, // paso 9: panel abierto desde Equipo (Mary): { onCobrar(res, monto, forma) }
+  equipo = null, // paso 9: panel abierto desde Equipo (Mary): { onCobrar([{ res, monto }], forma), onDocumento(res) }
   onNotaEquipo = null, // (res, texto) => Promise<boolean>: guardar la nota para el equipo sin abrir Editar
 }) {
   const drag = useDragControls(); // gesto para cerrar arrastrando (ver la hoja más abajo)
@@ -253,52 +253,19 @@ export function ResDrawer({
   // Plata del grupo: las habitaciones canceladas no cuentan
   const vivas = members.filter((m) => m.status !== 'cancelada');
   const enGrupo = inGroup && vivas.length > 1 && res.status !== 'cancelada';
-  const groupSaldo = inGroup ? balanceOf(vivas) : 0;
   // Mary en un grupo que no cargó ella: conoce el saldo de cada habitación, no los montos
   const sinTotales = vivas.some((m) => m.sinMontos);
-  const [eqPay, setEqPay] = useState(null); // su cobro: 'group' o 'room'
-  useEffect(() => setEqPay(null), [res?.id]);
   const toCheckIn = members.filter((m) => m.status === 'por_llegar');
   const toCheckOut = members.filter((m) => m.status === 'hospedado');
-  // Cobro rápido desde el panel: 'room' (esta habitación) o 'group' (saldo de todo el grupo)
-  const [payMode, setPayMode] = useState(null);
-  const [payTarget, setPayTarget] = useState(0);
-  const [payMethod, setPayMethod] = useState('efectivo');
-  const [paySaving, setPaySaving] = useState(false);
-  useEffect(() => setPayMode(null), [res?.id]);
-  // Totales del grupo (para cobrar la mitad o todo)
-  const groupTotal = vivas.reduce((s, m) => s + (Number(m.totalAmount) || 0), 0);
-  const groupPaid = vivas.reduce((s, m) => s + (Number(m.paid) || 0), 0);
-  // Reparte lo que se cobra ahora entre las habitaciones que deben, según el saldo de cada una
-  // (la del titular primero: ahí va el redondeo). Ninguna queda pagando más que su total.
-  const groupPagos = (target, method) => {
-    const owing = [...vivas]
-      .sort((a, b) => (b.grupoTitular ? 1 : 0) - (a.grupoTitular ? 1 : 0))
-      .filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
-    const left = Math.max(0, Math.min(target - groupPaid, groupSaldo));
-    if (!owing.length || left <= 0) return [];
-    const parts = repartirCobro(left, owing.map((m) => (Number(m.totalAmount) || 0) - (Number(m.paid) || 0)));
-    return owing
-      .map((m, i) => ({ id: m.id, room: m.room, add: parts[i], paid: (Number(m.paid) || 0) + parts[i], paymentMethod: method }))
-      .filter((x) => x.add > 0);
-  };
-  const openPay = (mode) => {
-    setPayMode(mode);
-    setPayTarget(mode === 'group' ? groupTotal : Number(res.totalAmount) || 0);
-    setPayMethod(res.paymentMethod && !['vcc', 'booking'].includes(res.paymentMethod) ? res.paymentMethod : 'efectivo');
-  };
-  const savePay = async () => {
-    if (!onPay || paySaving) return;
-    const pagos =
-      payMode === 'group'
-        ? groupPagos(payTarget, payMethod).map(({ id, paid, paymentMethod }) => ({ id, paid, paymentMethod }))
-        : [{ id: res.id, paid: payTarget, paymentMethod: payMethod }];
-    if (!pagos.length) return setPayMode(null);
-    setPaySaving(true);
-    const ok = await onPay(pagos);
-    setPaySaving(false);
-    if (ok) setPayMode(null);
-  };
+  // COBRO: el mismo recuadro para dueños y Mary. 'room' (esta habitación) o 'group' (todo el grupo)
+  const [cobro, setCobro] = useState(null);
+  useEffect(() => setCobro(null), [res?.id]);
+  const puedeCobrar = equipo ? !!equipo.onCobrar : !!onPay;
+  // partes: [{ res, monto }] lo que se cobra ahora en cada habitación
+  const guardarCobro = (partes, forma) =>
+    equipo
+      ? equipo.onCobrar(partes, forma)
+      : onPay(partes.map((x) => ({ id: x.res.id, paid: (Number(x.res.paid) || 0) + x.monto, paymentMethod: forma })));
 
   const prop = properties.find((p) => p.id === res.propertyId);
   const saldo = res.totalAmount - res.paid;
@@ -1086,25 +1053,12 @@ export function ResDrawer({
           {enGrupo && (
             <GrupoSaldo
               res={res} vivas={vivas} sinTotales={sinTotales} pmLabel={pmLabel}
-              cobrando={payMode || eqPay}
-              onCobrar={sinTotales ? (equipo?.onCobrarGrupo ? setEqPay : null) : onPay ? openPay : null}
-            />
-          )}
-          {enGrupo && eqPay && (
-            <CobroEquipo
-              key={eqPay}
-              titulo={eqPay === 'group' ? 'Cobrar todo el grupo' : `Cobrar solo esta habitación (${res.room})`}
-              deben={(eqPay === 'group' ? vivas : [res]).filter((m) => deudaDe(m) > 0)}
-              pmLabel={pmLabel}
-              onClose={() => setEqPay(null)}
-              onSave={async (partes, forma) => {
-                await equipo.onCobrarGrupo(partes, forma);
-                setEqPay(null); // si alguna falló, el saldo de arriba ya muestra lo que falta
-              }}
+              cobrando={!!cobro}
+              onCobrar={puedeCobrar ? setCobro : null}
             />
           )}
           {res.sinMontos ? (
-            enGrupo ? null : <EquipoSaldo res={res} onCobrar={equipo?.onCobrar} pmLabel={pmLabel} />
+            enGrupo ? null : <EquipoSaldo res={res} onCobrar={puedeCobrar && !cobro ? () => setCobro('room') : null} />
           ) : (<>
           {/* FILA INFERIOR: Bloque masivo del Total General */}
           {!corta && !enGrupo && <div
@@ -1251,10 +1205,10 @@ export function ResDrawer({
               >
                 {currency(saldo)}
               </div>
-              {(inGroup || llega) && onPay && payMode !== 'room' && (
+              {(inGroup || llega) && puedeCobrar && !cobro && (
                 <button
                   type="button"
-                  onClick={() => openPay('room')}
+                  onClick={() => setCobro('room')}
                   style={{ ...mainBtn, minHeight: 32, padding: '4px 12px', fontSize: 12, marginTop: 6, background: 'var(--c-10B981)', color: '#fff' }}
                 >
                   Cobrar{inGroup ? ` ${res.room}` : ''}
@@ -1275,7 +1229,7 @@ export function ResDrawer({
           </div>
           )}
           {/* Booking cargada antes del cambio: casilla (vacía) para marcarla como cobrada por Booking */}
-          {res.source === 'Booking' && !['booking', 'vcc'].includes(res.paymentMethod) && saldo > 0 && res.status !== 'cancelada' && !payMode && (
+          {res.source === 'Booking' && !['booking', 'vcc'].includes(res.paymentMethod) && saldo > 0 && res.status !== 'cancelada' && !cobro && (
             <div
               role={onPay ? 'button' : undefined}
               onClick={onPay ? () => onPay([{ id: res.id, paid: Number(res.totalAmount) || 0, paymentMethod: 'booking' }]) : undefined}
@@ -1294,94 +1248,18 @@ export function ResDrawer({
               </span>
             </div>
           )}
-          {payMode && (() => {
-            const total = Number(res.totalAmount) || 0;
-            const paid = Number(res.paid) || 0;
-            const half = Math.round(total / 2);
-            const isGroupPay = payMode === 'group';
-            const owing = vivas.filter((m) => (Number(m.totalAmount) || 0) > (Number(m.paid) || 0));
-            const gHalf = Math.round(groupTotal / 2);
-            const gPlan = isGroupPay ? groupPagos(payTarget, payMethod) : [];
-            const cobra = isGroupPay ? gPlan.reduce((s, x) => s + x.add, 0) : Math.max(0, payTarget - paid);
-            // Sin pagos todavía: se elige la mitad o todo. Si ya pagaron algo, un solo botón cobra lo que falta.
-            const yaPago = (isGroupPay ? groupPaid : paid) > 0;
-            const quick = yaPago
-              ? []
-              : [{ k: 'Cobrar la mitad', v: isGroupPay ? gHalf : half }, { k: 'Cobrar todo', v: isGroupPay ? groupTotal : total }];
-            return (
-              <div style={{ background: 'var(--c-F0FDF4)', border: '1.5px solid var(--c-A7F3D0)', borderRadius: 16, padding: 12, marginBottom: 10 }}>
-                <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>
-                  {isGroupPay
-                    ? `Cobrar todo el grupo (${owing.map((m) => m.room).join(', ')})`
-                    : enGrupo ? `Cobrar solo esta habitación (${res.room})` : 'Cobrar'}
-                </div>
-                {quick.length > 0 && (
-                  <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                    {quick.map((q) => (
-                      <button
-                        key={q.k}
-                        type="button"
-                        onClick={() => setPayTarget(q.v)}
-                        style={{
-                          ...mainBtn,
-                          flex: 1,
-                          minHeight: 36,
-                          fontSize: 12,
-                          background: payTarget === q.v ? 'var(--c-10B981)' : 'var(--c-D1FAE5)',
-                          color: payTarget === q.v ? '#fff' : 'var(--c-065F46)',
-                          border: '1.5px solid var(--c-10B981)',
-                        }}
-                      >
-                        {q.k}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {isGroupPay && gPlan.length > 0 && (
-                  <div style={{ fontSize: 11.5, color: 'var(--c-065F46)', marginBottom: 8, lineHeight: 1.45 }}>
-                    {gPlan.map((x) => `${x.room} ${currency(x.add)}`).join(' · ')}
-                  </div>
-                )}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-                  <span style={{ fontSize: 12, color: 'var(--c-374151)', flex: 1 }}>
-                    Cobra ahora <b>{currency(cobra)}</b>
-                  </span>
-                  <select
-                    value={payMethod}
-                    onChange={(e) => setPayMethod(e.target.value)}
-                    style={{ padding: '7px 8px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 12, background: 'var(--card)' }}
-                  >
-                    {Object.entries(pmLabel)
-                      .filter(([k]) => k !== 'vcc' && k !== 'booking')
-                      .map(([k, l]) => (
-                        <option key={k} value={k}>
-                          {l}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    onClick={savePay}
-                    disabled={paySaving || cobra <= 0}
-                    style={{ ...mainBtn, flex: 2, minHeight: 40, fontSize: 13, background: cobra > 0 ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}
-                  >
-                    {paySaving ? 'Guardando…' : yaPago ? 'Cobrar saldo pendiente' : 'Guardar cobro'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPayMode(null)}
-                    style={{ ...mainBtn, flex: 1, minHeight: 40, fontSize: 13, background: 'var(--card)', border: '1px solid var(--c-E5E7EB)', color: 'var(--c-374151)' }}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
-
           </>)}
+          {cobro && (
+            <CobroBox
+              key={cobro}
+              titulo={cobro === 'group' ? 'Cobrar todo el grupo' : enGrupo ? `Cobrar solo esta habitación (${res.room})` : 'Cobrar'}
+              habitaciones={cobro === 'group' ? vivas : [res]}
+              formaInicial={res.paymentMethod}
+              pmLabel={pmLabel}
+              onSave={guardarCobro}
+              onClose={() => setCobro(null)}
+            />
+          )}
 
           {(res.requiresInvoice || res.notes) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px', borderBottom: '.5px solid var(--line)', borderTop: '.5px solid var(--line)', marginBottom: 14, background: 'var(--c-FAFAFA)' }}>
@@ -1897,128 +1775,101 @@ function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
   );
 }
 
-// Cobro de Mary en un grupo: un monto que se reparte solo entre las habitaciones que deben
-function CobroEquipo({ titulo, deben, pmLabel, onSave, onClose }) {
-  const saldo = deben.reduce((s, m) => s + deudaDe(m), 0);
-  const [monto, setMonto] = useState(String(saldo));
-  const [forma, setForma] = useState('efectivo');
+// Recuadro para cobrar: el mismo para dueños y Mary, en una reserva común o en un grupo.
+// Sin pagos todavía se elige la mitad o todo; si ya pagaron algo, "Cobrar saldo pendiente".
+// "Cobrar otro monto" es para cuando dan solo una parte: en un grupo se reparte entre las que deben.
+function CobroBox({ titulo, habitaciones, formaInicial, pmLabel, onSave, onClose }) {
+  // La del titular primero: ahí va el redondeo
+  const deben = [...habitaciones].sort((a, b) => (b.grupoTitular ? 1 : 0) - (a.grupoTitular ? 1 : 0)).filter((m) => deudaDe(m) > 0);
+  const saldo = Math.round(deben.reduce((s, m) => s + deudaDe(m), 0) * 100) / 100;
+  // Mary no ve los montos de las que no cargó: no sabe si ya pagaron algo, así que cobra el saldo
+  const sinPagos = habitaciones.every((m) => !m.sinMontos && !(Number(m.paid) > 0));
+  const formas = Object.entries(pmLabel).filter(([k]) => k !== 'vcc' && k !== 'booking');
+  const [modo, setModo] = useState('todo'); // 'todo' | 'mitad' | 'otro'
+  const [otro, setOtro] = useState('');
+  const [forma, setForma] = useState(formas.some(([k]) => k === formaInicial) ? formaInicial : 'efectivo');
   const [saving, setSaving] = useState(false);
-  const m = Number(monto) || 0;
-  const ok = m > 0 && m <= saldo;
-  const partes = ok ? repartirCobro(m, deben.map(deudaDe)).map((x, i) => ({ res: deben[i], monto: x })).filter((x) => x.monto > 0) : [];
+  const monto = modo === 'otro' ? Number(otro) || 0 : modo === 'mitad' ? Math.round(saldo / 2) : saldo;
+  const ok = monto > 0 && monto <= saldo;
+  const partes = ok
+    ? repartirCobro(monto, deben.map(deudaDe)).map((x, i) => ({ res: deben[i], monto: x })).filter((x) => x.monto > 0)
+    : [];
   const campo = { border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', background: 'var(--card)', color: 'var(--ink)' };
   const save = async () => {
     if (!ok || saving) return;
     setSaving(true);
-    await onSave(partes, forma);
+    const listo = await onSave(partes, forma);
     setSaving(false);
+    if (listo) onClose(); // si falló, queda abierto con lo que todavía falta
   };
   return (
-    <div className="pop-in" style={{ background: 'var(--c-F0FDF4)', border: '1.5px solid var(--c-A7F3D0)', borderRadius: 16, padding: 12, marginBottom: 14 }}>
+    <div className="pop-in" data-cobro style={{ background: 'var(--c-F0FDF4)', border: '1.5px solid var(--c-A7F3D0)', borderRadius: 16, padding: 12, marginBottom: 14 }}>
       <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>{titulo}</div>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input type="number" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} aria-label="Monto a cobrar"
-          style={{ ...campo, flex: 1, minWidth: 0, padding: '8px 10px', fontSize: 16 }} />
+      {sinPagos && modo !== 'otro' && (
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+          {[['mitad', 'Cobrar la mitad'], ['todo', 'Cobrar todo']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setModo(k)}
+              style={{ ...mainBtn, flex: 1, minHeight: 38, fontSize: 13, border: '1.5px solid var(--c-10B981)', background: modo === k ? 'var(--c-10B981)' : 'var(--c-D1FAE5)', color: modo === k ? '#fff' : 'var(--c-065F46)' }}>
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 40 }}>
+        {modo === 'otro' ? (
+          <input autoFocus type="number" inputMode="decimal" value={otro} onChange={(e) => setOtro(e.target.value)} placeholder="¿Cuánto paga?" aria-label="Monto a cobrar"
+            style={{ ...campo, flex: 1, minWidth: 0, padding: '8px 10px', fontSize: 16 }} />
+        ) : (
+          <span style={{ flex: 1, fontSize: 13, color: 'var(--c-374151)' }}>Cobra ahora <b style={{ fontSize: 17 }}>{currency(monto)}</b></span>
+        )}
         <select value={forma} onChange={(e) => setForma(e.target.value)} aria-label="Forma de pago" style={{ ...campo, padding: 8, fontSize: 13 }}>
-          {Object.entries(pmLabel).filter(([k]) => k !== 'vcc' && k !== 'booking').map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          {formas.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
-      {m > saldo && <div style={{ fontSize: 12, color: 'var(--c-DC2626)', marginTop: 6 }}>Es más que el saldo ({currency(saldo)}).</div>}
+      {modo === 'otro' && monto > saldo && <div style={{ fontSize: 12, color: 'var(--c-DC2626)', marginTop: 6 }}>Es más que el saldo ({currency(saldo)}).</div>}
       {partes.length > 1 && (
-        <div style={{ fontSize: 12, color: 'var(--c-065F46)', marginTop: 8 }}>{partes.map((x) => `${x.res.room} ${currency(x.monto)}`).join(' · ')}</div>
+        <div style={{ fontSize: 12, color: 'var(--c-065F46)', marginTop: 6 }}>{partes.map((x) => `${x.res.room} ${currency(x.monto)}`).join(' · ')}</div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
         <button type="button" onClick={save} disabled={!ok || saving}
-          style={{ ...mainBtn, flex: 2, minHeight: 40, fontSize: 13, background: ok ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}>
-          {saving ? 'Guardando…' : 'Guardar cobro'}
+          style={{ ...mainBtn, flex: 2, minHeight: 42, fontSize: 13.5, background: ok ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}>
+          {saving ? 'Guardando…' : sinPagos || modo === 'otro' ? 'Guardar cobro' : 'Cobrar saldo pendiente'}
         </button>
         <button type="button" onClick={onClose}
-          style={{ ...mainBtn, flex: 1, minHeight: 40, fontSize: 13, background: 'var(--card)', border: '1px solid var(--c-E5E7EB)', color: 'var(--c-374151)' }}>
+          style={{ ...mainBtn, flex: 1, minHeight: 42, fontSize: 13.5, background: 'var(--card)', border: '1px solid var(--c-E5E7EB)', color: 'var(--c-374151)' }}>
           Cancelar
         </button>
       </div>
+      <button type="button" className="tap" onClick={() => setModo(modo === 'otro' ? 'todo' : 'otro')}
+        style={{ ...mainBtn, width: '100%', minHeight: 34, marginTop: 4, padding: 0, fontSize: 12.5, background: 'none', color: 'var(--c-047857)' }}>
+        {modo === 'otro' ? `Cobrar los ${currency(saldo)}` : 'Cobrar otro monto'}
+      </button>
     </div>
   );
 }
 
 // ── Paso 9: saldo de una reserva que no cargó Mary (sin ver montos: solo el saldo y cobrarlo) ──
-function EquipoSaldo({ res, onCobrar, pmLabel }) {
+function EquipoSaldo({ res, onCobrar }) {
   const saldo = res.saldo;
-  const [open, setOpen] = useState(false);
-  const [monto, setMonto] = useState('');
-  const [forma, setForma] = useState('efectivo');
-  const [saving, setSaving] = useState(false);
-  useEffect(() => setOpen(false), [res?.id]);
   const box = (bg, color, children) => (
     <div style={{ background: bg, color, borderRadius: 16, padding: '12px 14px', marginBottom: 14, fontSize: 13 }}>{children}</div>
   );
   if (saldo === null || saldo === undefined)
     return box('var(--c-F3F4F6)', 'var(--c-4B5563)', <><b>Cobro de Booking</b><div style={{ marginTop: 2 }}>No disponible por el momento.</div></>);
   if (!(saldo > 0)) return box('var(--c-ECFDF5)', 'var(--c-047857)', <b>Sin saldo pendiente ✓</b>);
-  const m = Number(monto) || 0;
-  const ok = m > 0 && m <= saldo;
-  const save = async () => {
-    if (!ok || saving || !onCobrar) return;
-    setSaving(true);
-    const done = await onCobrar(res, m, forma);
-    setSaving(false);
-    if (done) setOpen(false);
-  };
   return box(
     'var(--c-FFFBEB)',
     'var(--c-92400E)',
-    <>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <span>
-          Saldo pendiente <b style={{ fontSize: 18 }}>{currency(saldo)}</b>
-        </span>
-        {onCobrar && !open && (
-          <button
-            type="button"
-            onClick={() => { setMonto(String(saldo)); setForma('efectivo'); setOpen(true); }}
-            style={{ ...mainBtn, minHeight: 36, padding: '4px 16px', fontSize: 13, background: 'var(--c-10B981)', color: '#fff' }}
-          >
-            Cobrar
-          </button>
-        )}
-      </div>
-      {open && (
-        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              type="number"
-              inputMode="decimal"
-              value={monto}
-              onChange={(e) => setMonto(e.target.value)}
-              aria-label="Monto a cobrar"
-              style={{ flex: 1, minWidth: 0, padding: '8px 10px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 15, background: 'var(--card)' }}
-            />
-            <select
-              value={forma}
-              onChange={(e) => setForma(e.target.value)}
-              aria-label="Forma de pago"
-              style={{ padding: '8px', border: '1.5px solid var(--c-E5E7EB)', borderRadius: 8, fontFamily: 'inherit', fontSize: 13, background: 'var(--card)' }}
-            >
-              {Object.entries(pmLabel)
-                .filter(([k]) => k !== 'vcc' && k !== 'booking')
-                .map(([k, l]) => (
-                  <option key={k} value={k}>{l}</option>
-                ))}
-            </select>
-          </div>
-          {m > saldo && <div style={{ fontSize: 12, color: 'var(--c-DC2626)' }}>Es más que el saldo ({currency(saldo)}).</div>}
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" onClick={save} disabled={!ok || saving}
-              style={{ ...mainBtn, flex: 2, minHeight: 40, fontSize: 13, background: ok ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}>
-              {saving ? 'Guardando…' : 'Guardar cobro'}
-            </button>
-            <button type="button" onClick={() => setOpen(false)}
-              style={{ ...mainBtn, flex: 1, minHeight: 40, fontSize: 13, background: 'var(--card)', border: '1px solid var(--c-E5E7EB)', color: 'var(--c-374151)' }}>
-              Cancelar
-            </button>
-          </div>
-        </div>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+      <span>
+        Saldo pendiente <b style={{ fontSize: 18 }}>{currency(saldo)}</b>
+      </span>
+      {onCobrar && (
+        <button type="button" onClick={onCobrar}
+          style={{ ...mainBtn, minHeight: 36, padding: '4px 16px', fontSize: 13, background: 'var(--c-10B981)', color: '#fff' }}>
+          Cobrar
+        </button>
       )}
-    </>
+    </div>
   );
 }

@@ -312,15 +312,8 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     if (!(await confirmar(txt, 'Sí, hacer check-out'))) return;
     if (await rpcTodas('equipo_checkout', lista, 'hacer el check-out')) { vib(30); notify('Check-out hecho · ' + nombreDe(lista)); }
   }
-  async function cobrar(r, monto, forma) {
-    const { error } = await supabase.rpc('equipo_cobrar', { p_id: String(r.id), p_monto: monto, p_forma: forma });
-    if (error) { notifyError(error, 'guardar el cobro'); return false; }
-    notify('Cobro guardado · ' + money(monto));
-    refresh();
-    return true;
-  }
-  // Cobro a un grupo: lo que le toca a cada habitación, con un solo aviso al final
-  async function cobrarGrupo(partes, forma) {
+  // Cobro (una habitación o un grupo): lo que le toca a cada una, con un solo cartelito al final
+  async function cobrar(partes, forma) {
     let hecho = 0;
     for (const p of partes) {
       const { error } = await supabase.rpc('equipo_cobrar', { p_id: String(p.res.id), p_monto: p.monto, p_forma: forma });
@@ -333,16 +326,6 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     }
     await load();
     notify('Cobro guardado · ' + money(hecho));
-    return true;
-  }
-  // Cobro de sus propias reservas (el panel completo manda el nuevo total pagado)
-  async function cobrarPagos(pagos) {
-    for (const p of pagos) {
-      const r = resById(p.id);
-      const delta = (Number(p.paid) || 0) - (Number(r?.paid) || 0);
-      if (!r || delta <= 0) continue;
-      if (!(await cobrar(r, delta, p.paymentMethod))) return false;
-    }
     return true;
   }
   function cerrarEdicion() {
@@ -856,9 +839,8 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
             onDelete={() => {}} onToggleBlacklist={() => {}}
             onOpenRes={(r) => setDrawerId(r.id)}
             onCheckIn={canCheck ? hacerCheckIn : undefined} onCheckOut={canCheck ? hacerCheckOut : undefined}
-            onPay={canCheck ? cobrarPagos : undefined}
             properties={PROPS} allRes={data.allRes || []} guestDecisions={[]} isMobile={isMobile} tarifas={tarifas}
-            equipo={{ onCobrar: canCheck ? cobrar : null, onCobrarGrupo: canCheck ? cobrarGrupo : null, onDocumento: canCheck ? (r) => { volverA.current = r.id; setDrawerId(null); setEditRes(r); } : null }} onNotaEquipo={canOpen ? notaEquipo : null} />
+            equipo={{ onCobrar: canCheck ? cobrar : null, onDocumento: canCheck ? (r) => { volverA.current = r.id; setDrawerId(null); setEditRes(r); } : null }} onNotaEquipo={canOpen ? notaEquipo : null} />
         )}</AnimatePresence>
         <AnimatePresence>{editRes && (
           <Modal key="edit" title={editRes.propia && !volverA.current ? 'Editar reserva' : 'Datos del huésped'} onClose={cerrarEdicion} isMobile={isMobile} tall>
