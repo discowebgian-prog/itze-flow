@@ -274,14 +274,18 @@ async function equipoAviso(req, res, { url, anonKey, keys }) {
   if (!subs) return res.status(401).json({ error: 'Clave no válida.' });
   const msg = equipoMensaje(req.body || {});
   if (!msg) return res.status(200).json({ sent: 0, skip: true });
-  const to = subs.filter((s) => (s.rol || 'dueno') === msg.target);
+  const b = req.body || {};
+  // Día libre de Mary (supabase/dia_libre.sql): ese día no le llega nada; lo ve en la app cuando vuelve
+  if (msg.target === 'equipo' && b.libre) return res.status(200).json({ sent: 0, libre: true });
+  // Si la habitación la dejó lista un dueño, el aviso va al otro, no a quien la marcó
+  const autor = b.table === 'equipo_habitaciones' && b.record?.lista_por_rol === 'dueno' && b.record?.lista_en !== b.old_record?.lista_en ? b.record.lista_por_nombre : null;
+  const to = subs.filter((s) => (s.rol || 'dueno') === msg.target && !(autor && s.quien === autor));
   webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://itze-flow.vercel.app', keys.pub, keys.priv);
   // Cada aviso por separado (tag único) y queda hasta que se toca, como en Limpieza
   // Numerito del ícono: a Mary, todos sus avisos (se borra al abrir); a los dueños, los movimientos de Mary
   // con reservas ('mov': suma 1 y al abrir Flow queda en los que faltan marcar "Visto")
   // y el resto de lo de Mary ('eq': cuenta hasta que entran a la pestaña Equipo). "Ya salieron" va como 'mov'
   // porque el check-out de Mary queda en los movimientos para marcar "Visto".
-  const b = req.body || {};
   const esCheckout = b.table === 'equipo_habitaciones' && b.record?.salieron_en && !b.old_record?.salieron_en && !(b.record?.lista_en && !b.old_record?.lista_en);
   const badge = msg.target === 'equipo' ? true : b.table === 'equipo_movimientos' || esCheckout ? 'mov' : 'eq';
   const payload = JSON.stringify({ title: msg.title.slice(0, 80), body: msg.body.slice(0, 300), url: '/', tag: 'itze-eq-' + Date.now(), sticky: true, badge, vib: true });

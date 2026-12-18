@@ -102,6 +102,29 @@ export function roomsOfDay(reservas, marks, d) {
   return out;
 }
 
+// Habitación vacía que nadie marcó como lista desde la última salida (ej. en el día libre de Mary):
+// devuelve la fecha de esa salida, o null si está en orden. Mira hasta DIAS_ATRAS días.
+export const DIAS_ATRAS = 28;
+export function faltaLimpiar(room, reservas, marks, hoy) {
+  const sale = reservas.filter((r) => r.habitacion === room && r.fecha_salida < hoy).map((r) => r.fecha_salida).sort().pop();
+  if (!sale || sale < fmt(addDays(nowMerida(), -DIAS_ATRAS))) return null;
+  return marks.some((m) => m.habitacion === room && m.fecha >= sale && m.lista_en) ? null : sale;
+}
+
+// ── Día libre de Mary (supabase/dia_libre.sql) ────────────────────────────────
+// ¿Esta tarea quedó solo porque Mary estuvo libre? (todos los días desde su fecha hasta ayer fueron libres)
+export function quedoPorLibre(fecha, libres, hoy) {
+  for (let d = prevOf(hoy); d >= fecha; d = prevOf(d)) if (!libres.has(d)) return false;
+  return true;
+}
+// El próximo día que trabaja después de hoy
+export function vuelveEl(libres, hoy) {
+  const [y, m, dd] = hoy.split('-').map(Number);
+  let i = 1, d = fmt(new Date(y, m - 1, dd + i));
+  while (libres.has(d) && i < 70) { i++; d = fmt(new Date(y, m - 1, dd + i)); }
+  return d;
+}
+
 // Cambio de sábanas y toallas: cada 5 días de estancia, salvo que se vaya en menos de 2
 export const stayDay = (x, d) => (x.checkin ? dnum(x.checkin, d) + 1 : 0);
 export function linAuto(x, d) {
@@ -129,12 +152,13 @@ let spawned = '';
 export async function loadEquipo({ conReservas = false } = {}) {
   const hoy = hoyStr();
   if (spawned !== hoy) { spawned = hoy; await supabase.rpc('equipo_programadas_hoy'); }
+  const desde = fmt(addDays(nowMerida(), -DIAS_ATRAS));
   const [t, d, s, m, r, ta, all] = await Promise.all([
     supabase.from('equipo_tareas').select('*').eq('propiedad', PROP).order('creada_en', { ascending: false }).limit(300),
-    supabase.from('equipo_dias').select('*').eq('propiedad', PROP).eq('fecha', hoy).maybeSingle(),
+    supabase.from('equipo_dias').select('*').eq('propiedad', PROP).gte('fecha', desde),
     supabase.from('equipo_insumos').select('*').eq('propiedad', PROP).order('creado_en', { ascending: false }).limit(100),
-    supabase.from('equipo_habitaciones').select('*').eq('propiedad', PROP).in('fecha', [prevOf(hoy), hoy, mananaStr()]),
-    supabase.rpc('equipo_reservas', { p_desde: prevOf(hoy), p_hasta: mananaStr() }),
+    supabase.from('equipo_habitaciones').select('*').eq('propiedad', PROP).gte('fecha', desde).lte('fecha', mananaStr()),
+    supabase.rpc('equipo_reservas', { p_desde: desde, p_hasta: mananaStr() }),
     supabase.from('tarifas').select('*'),
     conReservas ? supabase.rpc('equipo_reservas_todas') : Promise.resolve({ data: null }),
     cargarCierres(), // habitaciones cerradas (Mary solo las ve)
@@ -150,7 +174,8 @@ export async function loadEquipo({ conReservas = false } = {}) {
   }
   return {
     tareas, fotos,
-    dia: d.data || null,
+    dia: (d.data || []).find((x) => x.fecha === hoy) || null,
+    libres: (d.data || []).filter((x) => x.libre).map((x) => x.fecha),
     insumos: s.error ? [] : s.data || [],
     marcas: m.error ? [] : m.data || [],
     reservas: (r.error ? [] : r.data || []).filter((x) => (x.propiedad || PROP) === PROP),

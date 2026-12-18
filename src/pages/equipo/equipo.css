@@ -52,3 +52,19 @@
 .eq .eq-salt { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .eq .eq-salt span { font-size: 15px; font-weight: 600; line-height: 1.25; border-radius: 9px; padding: 5px 10px; background: var(--card); }
 .eq .eq-sali .ph { margin-top: 8px; }
+/* Día libre de Mary */
+.eq .eq-stl { justify-content: space-between; flex-wrap: wrap; }
+.eq .eq-stl > span { display: inline-flex; align-items: center; gap: 8px; }
+.eq .eq-libh { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 800; margin-bottom: 4px; }
+.eq .eq-libn { margin-top: 8px; }
+.eq .eq-libre .pill { margin-top: 12px; }
+.eq .grp.back h2 .ic { color: var(--acc); }
+.eq .eq-dias { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
+.eq .eq-dias button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 76px; padding: 9px 2px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink); font-family: inherit; transition: transform .12s, background .2s; }
+.eq .eq-dias button:active { transform: scale(.95); }
+.eq .eq-dias span { font-size: 12.5px; font-weight: 600; color: var(--mut); text-transform: capitalize; }
+.eq .eq-dias b { font-size: 20px; font-weight: 800; }
+.eq .eq-dias .ic { width: 15px; height: 15px; opacity: .3; }
+.eq .eq-dias button.on { background: var(--acc); color: #fff; }
+.eq .eq-dias button.on span { color: #fff; }
+.eq .eq-dias button.on .ic { opacity: 1; }
