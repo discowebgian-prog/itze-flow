@@ -20,7 +20,6 @@ import {
   listY,
   lateOutOn,
   entradaSalida,
-  roomNum,
   oneDay,
 } from '../lib/availability';
 import { quoteMessageEn } from '../lib/guestMessages';
@@ -147,7 +146,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   useEffect(() => {
     if (chicos > maxKids) setChicos(maxKids);
   }, [maxKids]);
-  const kids = { chicos, grandes: 0 };
+  const kids = { chicos };
   const [share, setShare] = useState(null); // ¿pueden compartir cama? null = sin responder
   const [sofa, setSofa] = useState(null); // ¿quieren usar el sofá cama? null = sin responder
   const [dist, setDist] = useState({}); // habitación → personas
@@ -323,7 +322,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
     const t = roomTypeOf(room);
     // Con menores: los que quedan sin ubicar, como si fueran en esta habitación
     const yaUbicados = spreadKids(distRooms.map((r) => ({ guests: distFree[r.id] })), kids).reduce(
-      (k, x) => ({ chicos: k.chicos - x.chicos, grandes: k.grandes - x.grandes }),
+      (k, x) => ({ chicos: k.chicos - x.chicos }),
       kids
     );
     const k = distFree[room] ? kidsFixed[distRooms.findIndex((r) => r.id === room)] : spreadKids([{ guests: g }], yaUbicados)[0];
@@ -335,16 +334,15 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const sofaOK = sofa !== false;
   // Por defecto el sofá cama cuenta como una cama más (a la mayoría no le molesta); "No" lo saca
   const sofaMode = sofa === false ? 'no' : 'ok';
-  const selKey = (sel) => (sel ? sel.map((x) => x.id + x.g + (x.alts || []).join('')).join() : '-');
   // Lugares de una habitación según si comparten cama (sh) y si usan el sofá cama (sf)
   const noSofaCap = (r, sh) => (sh ? bedInfo(r).plazas : bedInfo(r).camas);
   const capFor = (r, sh, sf) => noSofaCap(r, sh) + (sf ? bedInfo(r).sofa : 0);
   // Elige habitaciones para "need" personas: entre las que alcanzan, la más chica de verdad (capacidad
   // de la habitación, así quedan libres las grandes para grupos); empate, la que no necesita el sofá cama
   // y después la más barata. Si siguen empatadas (ej. 1, 2, 3 y 5 para 2 personas), son alternativas
-  // iguales: van todas en `alts` y la sugerencia las nombra a todas.
+  // iguales: van todas en `alts` y todas llevan ⭐.
   // Si ninguna alcanza sola, la más grande y sigue con las que faltan. Con varias habitaciones también
-  // se guardan las iguales de cada una (ver `roomsTxt`).
+  // se guardan las iguales de cada una.
   // mode: 'ok' (por defecto: el sofá cama vale igual que una cama) · 'no' (no quieren usarlo)
   const pickRooms = (need, sh, mode) => {
     const capOf = (r) => capFor(r, sh, mode !== 'no');
@@ -371,94 +369,22 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   };
   // Habitaciones que llevan ⭐: las de la sugerencia y sus iguales
   const recIds = (sel) => sel.flatMap((x) => [x.id, ...x.alts]);
-  const listO = (a) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} o ${a[a.length - 1]}`);
-  // "la habitación 1, con una persona en el sofá cama" · "cualquiera de estas: la habitación 1, 2, 3 o 5"
-  // · "la habitación 1 (3, una en el sofá cama) y la 6 (1)" · "la habitación 1 (5; o la 2, 3 o 5) y la 6 (2)"
-  const roomsTxt = (sel) =>
-    sel.length === 1
-      ? sel[0].alts.length
-        ? `cualquiera de estas: la habitación ${listO([sel[0].id, ...sel[0].alts].sort().map(roomNum))}${
-            sel[0].sofa ? ', con una persona en el sofá cama' : ''
-          }`
-        : `la habitación ${roomNum(sel[0].id)}${sel[0].sofa ? ', con una persona en el sofá cama' : ''}`
-      : listY(manyTxt(sel));
-  // Varias habitaciones, con sus iguales: "la habitación 1 (5; o la 2, 3 o 5) y la 6 (2)". Si dos o más de
-  // la sugerencia son iguales entre sí y hay más para elegir: "dos entre la 1, 2 y 5 (3 en cada una, …)".
-  const manyTxt = (sel) => {
-    const picked = new Set(sel.map((x) => x.id));
-    const done = new Set();
-    const named = new Set();
-    const parts = [];
-    sel.forEach((x) => {
-      if (done.has(x.id)) return;
-      const first = parts.length === 0;
-      const eq = [x.id, ...x.alts];
-      const mates = sel.filter((y) => y !== x && !done.has(y.id) && x.alts.includes(y.id));
-      const k = mates.length + 1;
-      if (mates.length && eq.length > k && mates.every((y) => y.g === x.g && y.sofa === x.sofa)) {
-        [x, ...mates].forEach((y) => done.add(y.id));
-        eq.forEach((id) => named.add(id));
-        const cuantas = ['', '', 'dos', 'tres', 'cuatro', 'cinco'][k] || String(k);
-        parts.push(
-          `${cuantas}${first ? ' habitaciones' : ''} entre la ${listY([...eq].sort().map(roomNum))} (${x.g} en cada una${
-            x.sofa ? ', una en el sofá cama' : ''
-          })`
-        );
-        return;
-      }
-      done.add(x.id);
-      const alts = x.alts.filter((id) => !picked.has(id) && !named.has(id)).sort();
-      alts.forEach((id) => named.add(id));
-      parts.push(
-        `${first ? 'la habitación' : 'la'} ${roomNum(x.id)} (${x.g}${x.sofa ? ', una en el sofá cama' : ''}${
-          alts.length ? `; o la ${listO(alts.map(roomNum))}` : ''
-        })`
-      );
-    });
-    return parts;
-  };
   let recRooms = [];
-  let recText = '';
+  // Con varias habitaciones a la vez, cuántas personas en cada una ("Recomendada para 3")
+  const recG = {};
+  let noAlcanza = '';
   let sofaAsk = false; // ¿mostrar "¿Quieren usar el sofá cama?"?
   if (left > 0 && unassigned.length > 1) {
-    // Antes de elegir: "Para 4 personas…"; con alguna habitación elegida: "Para las 2 que faltan…"
-    const para = placed === 0 ? `Para ${personas(left)}` : left === 1 ? 'Para la persona que falta' : `Para las ${left} que faltan`;
-    const biggest = Math.max(...unassigned.map((r) => r.maxGuests));
-    const why = (sel) =>
-      sel.length === 1 && sel[0].max < biggest && !sel[0].sofa ? ': así quedan libres las más grandes para grupos' : '';
-    const sinSofa = sofa === false ? ', sin usar el sofá cama,' : '';
-    if (left === 1 || share !== null) {
-      const sh = left === 1 ? true : share;
-      const sel = pickRooms(left, sh, sofaMode);
-      // La pregunta del sofá cama aparece cuando la sugerencia lo usa (o si ya la respondieron)
-      sofaAsk = left > 1 && (sofa !== null || !!(pickRooms(left, sh, 'ok') || []).some((x) => x.sofa));
-      const como = left === 1 ? '' : share ? ', compartiendo cama' : ', cada uno en su cama';
-      if (sel) {
-        recRooms = recIds(sel);
-        recText = `⭐ ${para}${como}${sinSofa || (como ? ',' : '')} te conviene ${roomsTxt(sel)}${why(sel)}.`;
-      } else {
-        recText = `${para}${como}${sofa === false ? ' y sin usar el sofá cama' : ''} no nos alcanzan las habitaciones libres.`;
-      }
-    } else {
-      // Sin responder: los dos casos
-      const shared = pickRooms(left, true, sofaMode);
-      const solo = pickRooms(left, false, sofaMode);
-      const same = shared && solo && selKey(shared) === selKey(solo);
-      if (same) {
-        recRooms = recIds(shared);
-        // Mismas habitaciones, pero si cada uno quiere su cama alguien va al sofá cama: se aclara
-        const soloSofa = solo.some((x) => x.sofa) && !shared.some((x) => x.sofa);
-        recText = soloSofa
-          ? `⭐ ${para} te conviene ${roomsTxt(shared)} (si cada uno quiere su cama, una persona va en el sofá cama).`
-          : `⭐ ${para} te conviene ${roomsTxt(shared)}${why(shared)}.`;
-      } else if (shared && solo) {
-        recRooms = [...new Set([...recIds(shared), ...recIds(solo)])];
-        recText = `⭐ ${para}: si pueden compartir cama, te conviene ${roomsTxt(shared)}; si cada uno quiere su cama, ${roomsTxt(solo)}.`;
-      } else if (shared || solo) {
-        const sel = shared || solo;
-        recRooms = recIds(sel);
-        recText = `⭐ ${para} te conviene ${roomsTxt(sel)}.`;
-      }
+    // Sin responder "¿Pueden compartir cama?" vale como sí; al responder que no, las ⭐ se acomodan solas
+    const sh = left === 1 || share !== false;
+    const sel = pickRooms(left, sh, sofaMode);
+    // La pregunta del sofá cama aparece cuando la sugerencia lo usa (o si ya la respondieron)
+    sofaAsk = left > 1 && share !== null && (sofa !== null || !!(pickRooms(left, sh, 'ok') || []).some((x) => x.sofa));
+    if (sel) {
+      recRooms = recIds(sel);
+      if (sel.length > 1) sel.forEach((x) => [x.id, ...x.alts].forEach((id) => (recG[id] = recG[id] || x.g)));
+    } else if (share !== null || sofa !== null) {
+      noAlcanza = `${share ? 'Compartiendo cama' : 'Con cada uno en su cama'}${sofa === false ? ' y sin usar el sofá cama' : ''} no alcanzan las habitaciones libres.`;
     }
   }
   const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total, kidsFree }) : '';
@@ -799,12 +725,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                 : `Hay ${personas(-left)} de más: quitá en alguna habitación.`}
             </div>
           )}
-          {recText && (
-            <div style={{ display: 'flex', gap: 7, fontSize: 13, color: 'var(--c-92400E)', background: 'var(--c-FFFBEB)', borderRadius: 'var(--r-field)', padding: '9px 11px', marginBottom: 10, lineHeight: 1.4 }}>
-              <Icon name="star" size={16} color="var(--c-D97706)" style={{ marginTop: 1 }} />
-              <span>{recText.replace(/^⭐ /, '')}</span>
-            </div>
-          )}
+          {noAlcanza && <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--c-B45309)', marginBottom: 8 }}>{noAlcanza}</div>}
           {placed === 0 && <div style={{ fontSize: 12, color: 'var(--mut)', marginBottom: 8 }}>Tocá la habitación que prefieran.</div>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {freeRooms.map((r, idx) => {
@@ -847,7 +768,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                         <span style={{ fontWeight: 700, fontSize: 15.5, color: 'var(--ink)' }}>{r.id}</span>
                         <span style={{ fontSize: 12, color: 'var(--mut)' }}> · {r.desc} · hasta {r.maxGuests}</span>
                         {(() => {
-                          const k = g || Math.min(Math.max(left, 1), r.maxGuests);
+                          const k = g || recG[r.id] || Math.min(Math.max(left, 1), r.maxGuests);
                           const pr = priceFor(r.id, k);
                           const late = lateOutOn(allRes, r.id, checkIn);
                           return (
@@ -884,7 +805,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                                 </span>
                               )}
                               {recRooms.includes(r.id) && (
-                                <span style={{ marginLeft: 6, color: 'var(--c-B45309)', fontWeight: 700, whiteSpace: 'nowrap' }}>{ic('star', 12, { marginRight: 3 })}Recomendada</span>
+                                <span style={{ marginLeft: 6, color: 'var(--c-B45309)', fontWeight: 700, whiteSpace: 'nowrap' }}>{ic('star', 12, { marginRight: 3 })}Recomendada{recG[r.id] ? ` para ${recG[r.id]}` : ''}</span>
                               )}
                               {late && (
                                 <span style={{ display: 'block', color: 'var(--c-4F46E5)', fontWeight: 700 }}>
