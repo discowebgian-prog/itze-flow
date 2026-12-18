@@ -32,7 +32,7 @@ import { ROLES, esDueno, puede } from './lib/roles';
 import { autoGuardarLocal } from './lib/respaldos';
 import { EquipoHome } from './pages/EquipoHome';
 import { EquipoView } from './pages/equipo/EquipoView';
-import { prepRes } from './lib/resDb';
+import { prepRes, soloContacto } from './lib/resDb';
 import { useMovimientos } from './lib/movimientos';
 import { rowToRes } from './lib/resMap';
 import { cargarCierres, useCierres } from './lib/cierresDb';
@@ -657,6 +657,30 @@ export default function AppMejorada() {
       return false;
     }
   };
+  // "Cargar" desde la reserva el día que llega: guarda solo los datos del huésped y vuelve a la reserva
+  // (also: grupo, si se eligió pasar los datos del titular a las habitaciones que todavía los tienen)
+  const saveContacto = async (input, opts = {}) => {
+    const todas = [input, ...(opts.also || [])];
+    const cambios = {};
+    for (const r of todas) {
+      const datos = soloContacto(prepRes(r).datosLimpios);
+      if (opts.also?.length && r.grupoReservante) datos.grupo_reservante = r.grupoReservante;
+      const { error } = await rdb.update(datos).eq('id', r.id);
+      if (error) {
+        notifyError(error, 'guardar los datos', { keep: true });
+        return false;
+      }
+      const c = { companions: r.companions || [], ...(opts.also?.length ? { grupoReservante: r.grupoReservante } : {}) };
+      PERSON_FIELDS.forEach((k) => (c[k] = r[k]));
+      cambios[r.id] = c;
+    }
+    const base = res.find((r) => r.id === input.id) || modal?.data;
+    setRes((prev) => prev.map((r) => (cambios[r.id] ? { ...r, ...cambios[r.id] } : r)));
+    setModal(null);
+    setDrawer({ ...base, ...cambios[input.id] });
+    notify(opts.also?.length ? SAVED.grupoCambios(input) : SAVED.cambios(input));
+    return true;
+  };
   const updateRes = async (id, changes) => {
     const before = res.find((r) => r.id === id);
     // Extensión de estadía (arrastrar la barra de una hospedada hacia más tarde)
@@ -907,6 +931,11 @@ export default function AppMejorada() {
     setDrawer((prev) => (prev && prev.id === r.id ? { ...prev, ...changes } : prev));
     notify(texto ? 'Nota para el equipo guardada · ' + (r.guestName || '') : 'Nota para el equipo borrada');
     return true;
+  };
+  // Cerrar Editar. Si vino de "Cargar" (datos del huésped), vuelve a la reserva
+  const cerrarEditar = () => {
+    if (modal?.corto) setDrawer(res.find((r) => r.id === modal.data.id) || modal.data);
+    setModal(null);
   };
   const handleCI = (r) => {
     setDrawer(null);
@@ -1410,7 +1439,7 @@ export default function AppMejorada() {
           res={drawer}
           onClose={() => setDrawer(null)}
           onEdit={(r, extra = {}) => {
-            setModal({ type: 'edit', data: r, focusDoc: !!extra.focusDoc });
+            setModal({ type: 'edit', data: r, focusDoc: !!extra.focusDoc, corto: !!extra.corto });
             setDrawer(null);
           }}
           onDelete={(id) => {
@@ -1603,8 +1632,8 @@ export default function AppMejorada() {
       )}</AnimatePresence>
       <AnimatePresence>{modal?.type === 'edit' && (
         <Modal key="edit"
-          title="Editar reserva"
-          onClose={() => setModal(null)}
+          title={modal.corto ? 'Datos del huésped' : 'Editar reserva'}
+          onClose={cerrarEditar}
           isMobile={isMobile}
         >
           <ResForm
@@ -1614,8 +1643,10 @@ export default function AppMejorada() {
             focusDoc={modal.focusDoc}
             onSwitchRoom={(r, extra = {}) => setModal({ type: 'edit', data: r, focusDoc: !!extra.focusDoc })}
             visibleProps={visProps}
-            onSave={saveRes}
-            onClose={() => setModal(null)}
+            soloDatos={!!modal.corto}
+            personasFijas={!!modal.corto}
+            onSave={modal.corto ? saveContacto : saveRes}
+            onClose={cerrarEditar}
             allRes={res}
             guestDecisions={guestDecisions}
             tarifas={tarifas}

@@ -190,6 +190,16 @@ export function ResDrawer({
   const isActive = res.status === 'por_llegar' || res.status === 'hospedado';
   const needsContact = inGroup && !hasOwnContact(res, members) && isActive;
 
+  // ── VERSIÓN SIMPLE: el día que llega ──
+  // Por llegar con entrada hoy (o de antes, sin check-in): solo lo que hace falta para recibirlo.
+  // "Ver todo" despliega el panel completo. Las futuras, hospedadas y finalizadas salen completas.
+  const llega = res.status === 'por_llegar' && !!res.checkIn && res.checkIn <= fmt(new Date());
+  const [verTodo, setVerTodo] = useState(false);
+  useEffect(() => setVerTodo(false), [res?.id]);
+  const corta = llega && !verTodo;
+  // Cargar el documento: abre solo los datos del huésped y al terminar vuelve a esta reserva
+  const cargarDoc = equipo ? equipo.onDocumento : (r) => onEdit(r, { focusDoc: true, corto: true });
+
   // ── SUMAR HABITACIÓN (al grupo, o arma un grupo desde una reserva común) ──
   const canAddRoom = !!onAddRoom && res.propertyId === 'hostel' && isActive;
   const [addOpen, setAddOpen] = useState(false);
@@ -689,7 +699,7 @@ export function ResDrawer({
               {needsContact && (
                 <button
                   type="button"
-                  onClick={() => onEdit(res, { focusDoc: true })}
+                  onClick={() => (llega && cargarDoc ? cargarDoc(res) : onEdit(res, { focusDoc: true }))}
                   style={{
                     ...mainBtn,
                     width: '100%',
@@ -701,10 +711,10 @@ export function ResDrawer({
                     color: GROUP_COLORS.txt,
                   }}
                 >
-                  {ic('camera')}Cargar contacto de esta habitación
+                  {ic('camera')}Cargar documento del huésped
                 </button>
               )}
-              {canAddRoom && !addOpen && (
+              {canAddRoom && !addOpen && !corta && (
                 <button
                   type="button"
                   onClick={openAdd}
@@ -972,7 +982,7 @@ export function ResDrawer({
               )}
             </div>
           )}
-          {!lateEdit && !lateHour(res) && onSetLate && (res.status === 'por_llegar' || res.status === 'hospedado') && (
+          {!corta && !lateEdit && !lateHour(res) && onSetLate && (res.status === 'por_llegar' || res.status === 'hospedado') && (
             <div style={{ marginBottom: 8 }}>
               <button
                 type="button"
@@ -1058,18 +1068,18 @@ export function ResDrawer({
             </div>
           )}
 
-          {/* Mary, antes del check-in: lo único que puede faltar además del saldo */}
-          {equipo?.onDocumento && res.status === 'por_llegar' && !res.url_ine_frente && (
+          {/* Antes del check-in: lo único que puede faltar además del saldo (en grupos, si falta el contacto, ya está el botón de arriba) */}
+          {cargarDoc && (llega || (equipo && res.status === 'por_llegar')) && !res.url_ine_frente && !(needsContact && llega) && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: 'var(--c-FFFBEB)', color: 'var(--c-92400E)', borderRadius: 16, padding: '12px 14px', marginBottom: 14, fontSize: 13 }}>
               <span>Falta la foto del documento</span>
-              <button type="button" onClick={() => equipo.onDocumento(res)}
+              <button type="button" onClick={() => cargarDoc(res)}
                 style={{ ...mainBtn, minHeight: 36, padding: '4px 16px', fontSize: 13, background: 'var(--c-10B981)', color: '#fff' }}>
                 Cargar
               </button>
             </div>
           )}
           {/* Nota para el equipo: la ven y la escriben los dueños y Mary (supabase/nota_equipo.sql) */}
-          {res.notaEquipo !== undefined && (onNotaEquipo || res.notaEquipo) && (
+          {res.notaEquipo !== undefined && ((onNotaEquipo && (!corta || equipo)) || res.notaEquipo) && (
             <NotaEquipoBox key={res.id} res={res} onSave={onNotaEquipo} />
           )}
 
@@ -1077,7 +1087,7 @@ export function ResDrawer({
             <EquipoSaldo res={res} onCobrar={equipo?.onCobrar} pmLabel={pmLabel} />
           ) : (<>
           {/* FILA INFERIOR: Bloque masivo del Total General */}
-          <div
+          {!corta && <div
             style={{
               background: 'var(--card)',
               borderRadius: 16,
@@ -1102,7 +1112,7 @@ export function ResDrawer({
             <div style={{ fontWeight: 800, color: 'var(--c-111111)', fontSize: 16 }}>
               {currency(res.totalAmount)}
             </div>
-          </div>
+          </div>}
           {isFreeStay(res) ? (
             // Sin cargo (noches gratis que cubren todo…): no es "pagado", no hubo pago
             <div
@@ -1221,13 +1231,13 @@ export function ResDrawer({
               >
                 {currency(saldo)}
               </div>
-              {inGroup && onPay && payMode !== 'room' && (
+              {(inGroup || llega) && onPay && payMode !== 'room' && (
                 <button
                   type="button"
                   onClick={() => openPay('room')}
                   style={{ ...mainBtn, minHeight: 32, padding: '4px 12px', fontSize: 12, marginTop: 6, background: 'var(--c-10B981)', color: '#fff' }}
                 >
-                  Cobrar {res.room}
+                  Cobrar{inGroup ? ` ${res.room}` : ''}
                 </button>
               )}
             </div>
@@ -1408,6 +1418,7 @@ export function ResDrawer({
             </div>
           )}
 
+          {!corta && (<>
           {(res.url_ine_frente || res.url_ine_dorso) && (
             <div style={{ background: 'var(--c-F0F9FF)', borderRadius: 16, padding: '12px 16px', marginBottom: 14, border: '1px solid var(--c-BAE6FD)' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-0369A1)', textTransform: 'uppercase', marginBottom: 8 }}>
@@ -1614,6 +1625,14 @@ export function ResDrawer({
               )}
             </div>
           )}
+          </>)}
+          {llega && (
+            <button type="button" className="tap" onClick={() => setVerTodo((v) => !v)}
+              style={{ ...mainBtn, width: '100%', minHeight: 40, fontSize: 13.5, background: 'none', color: 'var(--acc)' }}>
+              {corta ? 'Ver todo' : 'Ver menos'}
+              <Icon name="chev" size={15} style={{ transform: corta ? 'rotate(90deg)' : 'rotate(-90deg)' }} />
+            </button>
+          )}
         </div>
         <div
           style={{
@@ -1678,7 +1697,7 @@ export function ResDrawer({
           )}
 
           {/* Reserva común del hostel: armar un grupo sumando otra habitación */}
-          {!inGroup && canAddRoom && !addOpen && (
+          {!corta && !inGroup && canAddRoom && !addOpen && (
             <button
               type="button"
               onClick={openAdd}
@@ -1696,7 +1715,7 @@ export function ResDrawer({
           )}
 
           {/* Acciones poco frecuentes, discretas al pie: Eliminar (pide confirmar en ventana) y No grato */}
-          {equipo ? null : askUngroup ? (
+          {equipo || corta ? null : askUngroup ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, fontSize: 11, color: 'var(--c-6B7280)', marginTop: 4, flexWrap: 'wrap' }}>
               <span>
                 ¿Separar {res.room} del grupo?{members.length === 2 ? ' (el grupo deja de existir)' : ''}
@@ -1776,9 +1795,6 @@ export function ResDrawer({
     </div>
   );
 }
-
-// Ícono dentro de un texto (alineado con la letra)
-const ic = (name, size = 15) => <Icon name={name} size={size} style={{ verticalAlign: '-0.18em', marginRight: 5 }} />;
 
 const mainBtn = {
   minHeight: 44,
