@@ -711,7 +711,7 @@ export function ResDrawer({
                     color: GROUP_COLORS.txt,
                   }}
                 >
-                  {ic('camera')}Cargar contacto de esta habitación
+                  {ic('camera')}Cargar documento del huésped
                 </button>
               )}
               {canAddRoom && !addOpen && !corta && (
