@@ -2,7 +2,7 @@
 // La usa api/respaldo.js. Trabaja con las columnas tal cual están en Supabase (no importa nada de src/).
 //
 // Pestañas: Resumen · un mes por pestaña (por fecha de entrada, sin canceladas ni eliminadas) ·
-// Canceladas · Eliminadas · Huéspedes · Gastos · Movimientos de Mary · Tarifas · Todas (para restaurar)
+// Canceladas · Eliminadas · Huéspedes · Gastos · Movimientos de Mary · Tarifas · Habitaciones cerradas · Todas (para restaurar)
 import ExcelJS from 'exceljs';
 
 const TZ = 'America/Merida';
@@ -231,6 +231,8 @@ export async function armarPlanilla(datos, { ahora = new Date() } = {}) {
   const tarifas = Array.isArray(datos?.tarifas) ? datos.tarifas : [];
   const movs = Array.isArray(datos?.movimientos) ? datos.movimientos : [];
 
+  const cierres = Array.isArray(datos?.cierres) ? datos.cierres : []; // supabase/habitaciones_cerradas_respaldo.sql
+
   const prep = prepararReservas(reservas);
   const activas = prep.filter((r) => r._estado !== 'cancelada' && r._estado !== 'eliminada');
   const canceladas = prep.filter((r) => r._estado === 'cancelada').sort((a, b) => porEntrada(b, a));
@@ -299,6 +301,7 @@ export async function armarPlanilla(datos, { ahora = new Date() } = {}) {
     ['Gastos fijos', 'La lista de lo que se paga siempre, que Flow suma solo cada mes.'],
     ['Movimientos de Mary', 'Lo que cargó, cobró o hizo Mary en las reservas.'],
     ['Tarifas', 'La tarifa normal y las promos con sus fechas.'],
+    ['Habitaciones cerradas', 'Qué habitaciones se cerraron, qué noches y por qué. Esas noches no cuentan en la ocupación.'],
     ['Todas (para restaurar)', 'Todas las reservas con los datos tal cual están en la base. Sirve para volver a cargar todo si algún día hace falta.'],
   ];
   for (const [k, v] of ayuda) {
@@ -474,6 +477,35 @@ export async function armarPlanilla(datos, { ahora = new Date() } = {}) {
       });
     if (ts.length) filas(ws, cols, ts);
     else vacia(ws, 'No hay tarifas cargadas.');
+  }
+
+  // ── Habitaciones cerradas ──
+  {
+    const cols = [
+      { key: 'habitacion', t: 'Hab.', w: 7, center: true },
+      { key: 'desde', t: 'Desde la noche del', w: 18, fmt: FECHA },
+      { key: 'hasta', t: 'Hasta la noche del', w: 18, fmt: FECHA },
+      { key: 'noches', t: 'Noches', w: 8, center: true },
+      { key: 'motivo', t: 'Motivo', w: 30, wrap: true },
+      { key: 'quien', t: 'La cerró', w: 12 },
+      { key: 'cuando', t: 'Cargada el', w: 16 },
+    ];
+    const ws = wb.addWorksheet('Habitaciones cerradas', { properties: { tabColor: { argb: 'FF6B7280' } } });
+    encabezado(ws, cols);
+    // En la base `hasta` es el día en que se reabre: la última noche cerrada es la anterior
+    const cs = [...cierres]
+      .sort((a, b) => txt(b.desde).localeCompare(txt(a.desde)) || txt(a.habitacion).localeCompare(txt(b.habitacion)))
+      .map((c) => ({
+        habitacion: txt(c.habitacion),
+        desde: aFecha(c.desde),
+        hasta: c.hasta ? new Date(aFecha(c.hasta).getTime() - 86400000) : 'Hasta nuevo aviso',
+        noches: c.hasta ? noches(c.desde, c.hasta) : '',
+        motivo: txt(c.motivo),
+        quien: txt(c.cerrada_por),
+        cuando: horaProgreso(c.creado_en),
+      }));
+    if (cs.length) filas(ws, cols, cs);
+    else vacia(ws, 'No se cerró ninguna habitación.');
   }
 
   // ── Todas (para restaurar): columnas tal cual la base ──
