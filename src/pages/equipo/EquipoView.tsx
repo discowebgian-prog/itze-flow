@@ -13,6 +13,9 @@ import {
   ALLZ, ALLH, ZONE_ROOMS, COMMON, PRIV, SECTORES, sectorOf, DOWS, progLabel, loadEquipo, shrink, WA,
 } from '../../lib/equipo';
 import { ROOMS } from '../../lib/constants';
+import { cerradaEn } from '../../lib/cierres';
+import { oneDay } from '../../lib/availability';
+import { useCierres } from '../../lib/cierresDb';
 import { fmt } from '../../lib/dates';
 import { TIPS, careLine, WATER_NUDGE, waterText, HELP } from '../../lib/equipoVoz';
 import { I } from './icons';
@@ -99,6 +102,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const [data, setData] = useState({ tareas: [], fotos: {}, dia: null, insumos: [], marcas: [], reservas: [], tarifas: [] });
   const [loaded, setLoaded] = useState(false);
   const [loadErr, setLoadErr] = useState('');
+  useCierres(); // habitaciones cerradas: si cambian, se redibuja
   const [, setTick] = useState(0);
   const [dial, setDial] = useState(false);
   const [showDay, setShowDay] = useState(false);
@@ -128,6 +132,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       .on('postgres_changes', { event: '*', schema: 'public', table: 'equipo_insumos' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'equipo_habitaciones' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tarifas' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'habitaciones_cerradas' }, refresh)
       .subscribe();
     // Las reservas no llegan en tiempo real al equipo (no puede leer la tabla): se vuelven a pedir cada minuto
     const iv = setInterval(() => { setTick((x) => x + 1); if (!document.hidden) refresh(); }, 60000);
@@ -485,10 +490,11 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const roomsSec = () => {
     const list = roomsOfDay(reservas, marcas, t).sort((p, q) => (!!p.ready_at - !!q.ready_at) || (rOrd(p) - rOrd(q)) || rKey(p).localeCompare(rKey(q)) || p.room.localeCompare(q.room));
     const occ = new Set(list.filter((r) => r.status !== 'salida').map((r) => r.room));
-    const free = ROOMS.filter((r) => !occ.has(r.id)).map((r) => {
+    const free = ROOMS.filter((r) => !occ.has(r.id) && !cerradaEn(r.id, t)).map((r) => {
       const x = list.find((q) => q.room === r.id);
       return { n: r.id.replace(/^P/, ''), ok: !x || !!x.ready_at, rate: priceToday(r.id, t, tarifas) };
     });
+    const cerradas = ROOMS.filter((r) => !occ.has(r.id)).map((r) => ({ n: r.id.replace(/^P/, ''), c: cerradaEn(r.id, t) })).filter((x) => x.c);
     const freeSec = (
       <div className="rfree">
         <div className="rfh"><I n="key" />Libres hoy</div>
@@ -502,6 +508,12 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
           ))}
           {!own ? <><div className="muted rfm">{canQuote ? 'Precio por noche de hoy. Para varias noches, más personas o promos, toca Cotizar :)' : 'Precio por noche de hoy. Para promos o varias noches, consulta antes :)'}</div>{canQuote ? <button className="pill rfwa" onClick={() => setQuoter({ initialIn: t })}><I n="calc" c="a" /> Cotizar</button> : null}</> : null}
         </> : <div className="muted">Hoy no queda ninguna libre.</div>}
+        {cerradas.map(({ n, c }) => (
+          <div className="rfr" key={'c' + n}>
+            <div className="rft"><b>Hab {n}</b><span className="rfst">cerrada</span></div>
+            <div className="muted rfd">{[c.motivo, c.hasta ? 'se reabre el ' + oneDay(c.hasta) : 'hasta nuevo aviso'].filter(Boolean).join(' · ')}</div>
+          </div>
+        ))}
       </div>
     );
     const head = <div className="rmh"><h2><I n="bed" />Habitaciones de hoy</h2></div>;

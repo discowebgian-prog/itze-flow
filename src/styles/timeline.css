@@ -31,6 +31,22 @@
 }
 @keyframes tlFadeUp { from { opacity: 0; transform: translateY(3px); } }
 
+/* ── Habitación cerrada: gris rayado, distinto de cualquier estado de reserva ── */
+.tl-cierre, .tl-cierre-muestra {
+  background: repeating-linear-gradient(135deg, var(--c-E5E7EB) 0 7px, var(--c-D1D5DB) 7px 14px);
+}
+.tl-cierre {
+  position: absolute; z-index: 3; border: none; padding: 0 8px; margin: 0; font: inherit; text-align: left;
+  cursor: pointer; overflow: clip; -webkit-user-select: none; user-select: none;
+}
+.tl-cierre span {
+  /* Si la barra empieza antes de lo que se ve, el texto queda a la vista (70 px = columna de habitaciones) */
+  position: sticky; left: 78px; display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box;
+  padding: 2px 8px; border-radius: 7px; background: var(--card); color: var(--ink-2);
+  font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tl-cierre-muestra { width: 14px; height: 14px; border-radius: 3px; }
+
 /* Día tocado: franja verde abajo del día */
 .tl-sel {
   position: absolute; bottom: 0; height: 4px; z-index: 3;

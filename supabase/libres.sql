@@ -32,6 +32,14 @@ begin
       from public.reservas r
       where left(r.fecha_ingreso::text, 10) <= hoy and left(r.fecha_salida::text, 10) >= hoy
         and coalesce(r.estado, '') not in ('cancelada', 'eliminada')
+    ), '[]'::jsonb)
+    -- Habitaciones cerradas (habitaciones_cerradas.sql): no se ofrecen como libres
+    || coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'habitacion', c.habitacion, 'fecha_ingreso', c.desde, 'fecha_salida', coalesce(c.hasta, date '2999-12-31'),
+        'estado', 'cerrada', 'late_checkout_hora', null))
+      from public.habitaciones_cerradas c
+      where c.desde::text <= hoy and (c.hasta is null or c.hasta::text > hoy)
     ), '[]'::jsonb),
     'tarifas', coalesce((select jsonb_agg(to_jsonb(t)) from public.tarifas t), '[]'::jsonb)
   );

@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { ROOMS, ROOM_DESC, ROOM_BEDS } from '../lib/constants';
 import { roomTypeOf, quoteStay, spreadKids, companionsWithKids } from '../lib/rates';
 import { findConflicts } from '../lib/reservations';
+import { useCierres } from '../lib/cierresDb';
 import { TODAY, fmt, addDays, parseD, diffDays, currency, DAYS } from '../lib/dates';
 import { RangeCalendar } from './ui/RangeCalendar';
 import { Icon, ic } from './ui/Icon';
@@ -176,7 +177,8 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   useEffect(() => setPlanOn(false), [checkIn, checkOut, guests]);
 
   // Disponibilidad noche por noche (una habitación ocupada alguna noche no suma lugar)
-  const av = useMemo(() => nightAvailability(allRes, checkIn, checkOut, n), [allRes, checkIn, checkOut, n]);
+  const cierres = useCierres(); // habitaciones cerradas: si cambian, se recalcula
+  const av = useMemo(() => nightAvailability(allRes, checkIn, checkOut, n), [allRes, checkIn, checkOut, n, cierres]);
   const rooms = ROOMS.map((r) => ({
     ...r,
     desc: ROOM_DESC[r.id] || r.name,
@@ -195,7 +197,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   // Fechas más cercanas (antes y después) con lugar para todos sin mudarse
   const near = useMemo(
     () => (short ? nearestDates(allRes, checkIn, n, guests, fmt(TODAY)) : null),
-    [short, allRes, checkIn, n, guests]
+    [short, allRes, checkIn, n, guests, cierres]
   );
   const goDates = (ci) => {
     commitDates(ci, fmt(addDays(parseD(ci), n)));
@@ -1001,7 +1003,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                   }}
                 >
                   <b style={{ color: 'var(--mut)' }}>{r.id}</b> ·{' '}
-                  {r.busyNights.length === n ? `ocupada ${n === 1 ? 'ese día' : 'esos días'}` : `ocupada ${nightsText(r.busyNights)}`}
+                  {r.busyNights.length === n ? `${av.closed[r.id] ? 'cerrada' : 'ocupada'} ${n === 1 ? 'ese día' : 'esos días'}` : `${av.closed[r.id] ? 'cerrada' : 'ocupada'} ${nightsText(r.busyNights)}`}
                 </div>
               ))}
             </div>

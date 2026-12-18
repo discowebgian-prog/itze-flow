@@ -371,6 +371,8 @@ export function ResForm({
     : isHostel && !f.room
     ? []
     : findConflicts(allRes, f.propertyId, f.room || '', f.checkIn, f.checkOut, initial?.id);
+  // Habitación cerrada (mantenimiento, uso propio…): a diferencia de un empalme, no se puede forzar
+  const cerradas = conflicts.filter((c) => c.cerrada);
   const [confModal, setConfModal] = useState(null);
   const [pastAsk, setPastAsk] = useState(null); // entrada antes de hoy: pedir OK antes de guardar
   const [isSaving, setIsSaving] = useState(false);
@@ -958,7 +960,7 @@ export function ResForm({
       const free = ctFreeRooms();
       qs.push({
         k: 'hab',
-        text: f.room ? CONTAME.roomBusy(f.room) : CONTAME.askRoom,
+        text: f.room ? CONTAME.roomBusy(f.room, cerradas.length > 0) : CONTAME.askRoom,
         empty: free.length ? '' : CONTAME.noRoom(f.totalGuests || 1),
         opts: free.map((id) => ({ label: id, go: () => ctPickRoom(id) })),
       });
@@ -1366,8 +1368,8 @@ export function ResForm({
             {ROOMS.map((r) => {
               const on = multiOn ? selRooms.includes(r.id) : f.room === r.id;
               // Ocupada en estas fechas (se puede elegir igual: aparece el aviso de conflicto)
-              const busy =
-                findConflicts(allRes, f.propertyId, r.id, f.checkIn, f.checkOut, initial?.id).length > 0;
+              const choques = findConflicts(allRes, f.propertyId, r.id, f.checkIn, f.checkOut, initial?.id);
+              const busy = choques.length > 0;
               const ring = busy ? 'var(--red)' : 'var(--acc)';
               return (
                 <button
@@ -1413,7 +1415,7 @@ export function ResForm({
                       color: busy && on ? 'var(--red)' : 'var(--mut)',
                     }}
                   >
-                    {busy ? 'Ocupada' : `hasta ${r.maxGuests}`}
+                    {busy ? (choques.some((c) => c.cerrada) ? 'Cerrada' : 'Ocupada') : `hasta ${r.maxGuests}`}
                   </div>
                 </button>
               );
@@ -2911,7 +2913,7 @@ export function ResForm({
                 )}
                 {otherConf.length > 0 && (
                   <div style={{ fontSize: 12, color: 'var(--c-991B1B)', background: 'var(--c-FEF2F2)', border: '1px solid var(--c-FECACA)', borderRadius: 8, padding: '8px 10px', marginBottom: 12 }}>
-                    {ic('warning', 13)}Para todo el grupo quedarían empalmadas:{' '}
+                    {ic('warning', 13)}{otherConf.some((x) => x.c.cerrada) ? 'No se puede aplicar a todo el grupo:' : 'Para todo el grupo quedarían empalmadas:'}{' '}
                     {otherConf.map((x) => `${x.room} con ${x.c.guestName}`).join(' · ')}
                   </div>
                 )}
@@ -2919,7 +2921,8 @@ export function ResForm({
                   <button
                     type="button"
                     onClick={applyToGroup}
-                    style={{ ...btn, background: GROUP_COLORS.solid, color: '#fff', border: 'none' }}
+                    disabled={otherConf.some((x) => x.c.cerrada)}
+                    style={{ ...btn, opacity: otherConf.some((x) => x.c.cerrada) ? 0.4 : 1, background: GROUP_COLORS.solid, color: '#fff', border: 'none' }}
                   >
                     {onlyPerson ? 'Sí, pasarlos' : `Todo el grupo (${members.length} habitaciones)`}
                   </button>
@@ -3028,14 +3031,18 @@ export function ResForm({
             >
               <Icon name="warning" size={20} color="#fff" />
               <div style={{ fontSize: 16, fontWeight: 800, color: '#fff' }}>
-                Conflicto detectado
+                {cerradas.length ? 'Habitación cerrada' : 'Conflicto detectado'}
               </div>
             </div>
             <div style={{ padding: '20px 22px' }}>
               <p style={{ fontSize: 13, color: 'var(--ink-2)', marginBottom: 16, lineHeight: 1.4 }}>
+                {cerradas.length ? (
+                  <><b>{listY([...new Set(cerradas.map((c) => c.room))])}</b> {new Set(cerradas.map((c) => c.room)).size > 1 ? 'están cerradas' : 'está cerrada'} en esas fechas. Elegí otra habitación u otras fechas.</>
+                ) : (<>
                 Ya hay una reserva actual de <b style={{ color: 'var(--red)' }}>{conflicts.map(c => c.guestName).join(' y ')}</b> en estas fechas.
                 <br /><br />
                 ¿Deseas forzar el empalme y guardar de todas formas?
+                </>)}
               </p>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button
@@ -3054,7 +3061,7 @@ export function ResForm({
                 >
                   {ic('chevL', 15)}Corregir
                 </button>
-                <button
+                {!cerradas.length && <button
                   onClick={confModal}
                   style={{
                     flex: 1,
@@ -3069,7 +3076,7 @@ export function ResForm({
                   }}
                 >
                   Forzar Empalme
-                </button>
+                </button>}
               </div>
             </div>
           </PopCard>
