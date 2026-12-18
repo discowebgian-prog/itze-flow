@@ -58,6 +58,7 @@ export const waterText = (ag, goal) =>
 export const HELP = {
   hoy: 'Algo para hacer hoy. Si no se hace, pasa a mañana.',
   rutina: 'Se repite todos los días.',
+  salida: 'Le aparece a Mary en "Habitaciones de hoy" solo los días en que se va alguien, junto a esas habitaciones. Tip: "Baños: cifas | cerámicos | …" se ve como lista.',
   mensaje: 'Algo que tiene que saber o atender ahora. Ella toca "Entendido".',
   programada: 'Le aparece sola a Mary en "Tareas de hoy" el día que elijas.',
 };

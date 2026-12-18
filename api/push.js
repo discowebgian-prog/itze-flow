@@ -186,6 +186,7 @@ export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
     if (type === 'INSERT') {
       if (r.tipo === 'mensaje' && deEquipo) return { target: 'dueno', title: `${quien} dice`, body: r.texto + lugar };
       if (r.tipo === 'mensaje') return { target: 'equipo', title: 'Mensaje para ti', body: r.texto + lugar };
+      if (r.tipo === 'salida') return { target: 'equipo', title: 'Nueva indicación para cada salida', body: r.texto + lugar };
       if (r.tipo === 'rutina') return { target: 'equipo', title: 'Nueva rutina diaria', body: r.texto + lugar };
       return { target: 'equipo', title: r.fecha > hoyMx() ? 'Nueva tarea para mañana' : 'Nueva tarea para hoy', body: r.texto + lugar };
     }
