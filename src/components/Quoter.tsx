@@ -551,8 +551,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             <button type="button" disabled={guests <= 1} onClick={() => setGuests((g) => Math.max(1, g - 1))} style={stepBtn(guests <= 1)}>
               −
             </button>
-            <div style={{ fontSize: 26, fontWeight: 800, minWidth: 40, textAlign: 'center', color: guests ? 'var(--ink)' : 'var(--handle)' }}>{guests}</div>
-            {!guests && <div style={{ fontSize: 12.5, color: 'var(--mut)' }}>Tocá + para elegir</div>}
+            <div style={{ fontSize: 26, fontWeight: 800, width: 40, fontVariantNumeric: 'tabular-nums', textAlign: 'center', color: guests ? 'var(--ink)' : 'var(--handle)' }}>{guests}</div>
             <button
               type="button"
               disabled={guests >= HOSTEL_CAPACITY}
@@ -561,40 +560,9 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             >
               +
             </button>
+            {/* A la derecha y siempre en su lugar: al tocar + se desvanece sin mover nada */}
+            <div aria-hidden={!!guests} style={{ fontSize: 12.5, color: 'var(--mut)', opacity: guests ? 0 : 1, transition: 'opacity .2s' }}>Tocá + para elegir</div>
           </div>
-          {guests >= 2 && (
-            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)', marginBottom: 6 }}>¿Viajan menores?</div>
-              {[
-                ['De 0 a 6 años', chicos, setChicos],
-                ['De 7 años o más', grandes, setGrandes],
-              ].map(([label, v, set]) => (
-                <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 40 }}>
-                  <span style={{ fontSize: 13.5, color: 'var(--ink-2)' }}>{label}</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <button type="button" disabled={v <= 0} onClick={() => set(Math.max(0, v - 1))} style={{ ...stepBtn(v <= 0), width: 34, height: 34, fontSize: 18 }}>
-                      −
-                    </button>
-                    <div style={{ fontSize: 17, fontWeight: 800, minWidth: 20, textAlign: 'center', color: v ? 'var(--ink)' : 'var(--handle)' }}>{v}</div>
-                    <button
-                      type="button"
-                      disabled={chicos + grandes >= maxKids}
-                      onClick={() => set(v + 1)}
-                      style={{ ...stepBtn(chicos + grandes >= maxKids), width: 34, height: 34, fontSize: 18 }}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
-              {chicos + grandes > 0 && (
-                <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 2 }}>
-                  {guests - chicos - grandes === 1 ? '1 adulto' : `${guests - chicos - grandes} adultos`} y{' '}
-                  {chicos + grandes === 1 ? '1 menor' : `${chicos + grandes} menores`}. Hasta 2 de 0 a 6 años no pagan persona extra; si todos tienen 7 o más y son 3 o más, uno no paga.
-                </div>
-              )}
-            </div>
-          )}
           {full ? (
             <div className="pop-in" style={warnBox}>{noRoomText(av, checkIn, checkOut, guests)}</div>
           ) : guests > freeCap ? (
@@ -677,6 +645,39 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             </div>
           )}
 
+          {guests >= 2 && (
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)', marginBottom: 6 }}>¿Viajan menores?</div>
+              {[
+                ['De 0 a 6 años', chicos, setChicos],
+                ['De 7 años o más', grandes, setGrandes],
+              ].map(([label, v, set]) => (
+                <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 40 }}>
+                  <span style={{ fontSize: 13.5, color: 'var(--ink-2)' }}>{label}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button type="button" disabled={v <= 0} onClick={() => set(Math.max(0, v - 1))} style={{ ...stepBtn(v <= 0), width: 34, height: 34, fontSize: 18 }}>
+                      −
+                    </button>
+                    <div style={{ fontSize: 17, fontWeight: 800, minWidth: 20, textAlign: 'center', color: v ? 'var(--ink)' : 'var(--handle)' }}>{v}</div>
+                    <button
+                      type="button"
+                      disabled={chicos + grandes >= maxKids}
+                      onClick={() => set(v + 1)}
+                      style={{ ...stepBtn(chicos + grandes >= maxKids), width: 34, height: 34, fontSize: 18 }}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {chicos + grandes > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 2 }}>
+                  {guests - chicos - grandes === 1 ? '1 adulto' : `${guests - chicos - grandes} adultos`} y{' '}
+                  {chicos + grandes === 1 ? '1 menor' : `${chicos + grandes} menores`}. Hasta 2 de 0 a 6 años no pagan persona extra; si todos tienen 7 o más y son 3 o más, uno no paga.
+                </div>
+              )}
+            </div>
+          )}
           </Step>
 
           {planActive && (
