@@ -139,19 +139,15 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const [checkIn, setCheckIn] = useState(full0 ? initialIn : '');
   const [checkOut, setCheckOut] = useState(full0 ? initialOut : '');
   const [guests, setGuests] = useState(0); // 0 = todavía no eligieron (las habitaciones aparecen al elegir)
-  // Menores (política del 11 dic 2026): de 0 a 6 años y de 7 o más. Siempre queda al menos un adulto.
+  // Menores: acá solo se preguntan los de 0 a 6 (18 dic 2026); el resto cuenta como adulto. Siempre queda al menos un adulto.
   const [chicos, setChicos] = useState(0);
   // Tocaron "Listo" en Personas: recién ahí aparecen las habitaciones (así hay tiempo de poner personas y menores)
   const [personasOk, setPersonasOk] = useState(false);
-  const [grandes, setGrandes] = useState(0);
   const maxKids = Math.max(0, guests - 1);
   useEffect(() => {
-    if (chicos + grandes <= maxKids) return;
-    const ch = Math.min(chicos, maxKids);
-    setChicos(ch);
-    setGrandes(Math.min(grandes, maxKids - ch));
+    if (chicos > maxKids) setChicos(maxKids);
   }, [maxKids]);
-  const kids = { chicos, grandes };
+  const kids = { chicos, grandes: 0 };
   const [share, setShare] = useState(null); // ¿pueden compartir cama? null = sin responder
   const [sofa, setSofa] = useState(null); // ¿quieren usar el sofá cama? null = sin responder
   const [dist, setDist] = useState({}); // habitación → personas
@@ -250,7 +246,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const done = n > 0 && (planActive || left === 0) && items.length > 0 && !missingPrice;
 
   // Hasta dónde va la cotización (Equipo: para los dueños). Empieza al elegir las fechas.
-  const menores = chicos + grandes;
+  const menores = chicos;
   const pasoKey = onPaso && n > 0 && !picking
     ? JSON.stringify({
         paso: done ? 'lista' : full || (short && !planActive) ? 'lugar' : !guests || (!personasOk && !planActive) ? 'personas' : planActive || left === 0 ? 'precio' : 'habitaciones',
@@ -680,35 +676,29 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
 
           {guests >= 2 && (
             <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)', marginBottom: 6 }}>¿Viajan menores?</div>
-              {[
-                ['De 0 a 6 años', chicos, setChicos],
-                ['De 7 años o más', grandes, setGrandes],
-              ].map(([label, v, set]) => (
-                <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 40 }}>
-                  <span style={{ fontSize: 13.5, color: 'var(--ink-2)' }}>{label}</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <button type="button" disabled={v <= 0} onClick={() => set(Math.max(0, v - 1))} style={{ ...stepBtn(v <= 0), width: 34, height: 34, fontSize: 18 }}>
-                      −
-                    </button>
-                    <div style={{ fontSize: 17, fontWeight: 800, minWidth: 20, textAlign: 'center', color: v ? 'var(--ink)' : 'var(--handle)' }}>{v}</div>
-                    <button
-                      type="button"
-                      disabled={chicos + grandes >= maxKids}
-                      onClick={() => set(v + 1)}
-                      style={{ ...stepBtn(chicos + grandes >= maxKids), width: 34, height: 34, fontSize: 18 }}
-                    >
-                      +
-                    </button>
-                  </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>¿Hay menores?</div>
+                  <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 1 }}>De 0 a 6 años</div>
                 </div>
-              ))}
-              {chicos + grandes > 0 && (
-                <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 2 }}>
-                  {guests - chicos - grandes === 1 ? '1 adulto' : `${guests - chicos - grandes} adultos`} y{' '}
-                  {chicos + grandes === 1 ? '1 menor' : `${chicos + grandes} menores`}. Hasta 2 de 0 a 6 años no pagan persona extra; si todos tienen 7 o más y son 3 o más, uno no paga.
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button type="button" aria-label="Quitar un menor" disabled={chicos <= 0} onClick={() => setChicos((v) => Math.max(0, v - 1))} style={{ ...stepBtn(chicos <= 0), width: 40, height: 40, fontSize: 21 }}>
+                    −
+                  </button>
+                  <div style={{ fontSize: 20, fontWeight: 800, width: 28, flexShrink: 0, fontVariantNumeric: 'tabular-nums', textAlign: 'center', color: chicos ? 'var(--ink)' : 'var(--handle)' }}>{chicos}</div>
+                  <button type="button" aria-label="Sumar un menor" disabled={chicos >= maxKids} onClick={() => setChicos((v) => Math.min(maxKids, v + 1))} style={{ ...stepBtn(chicos >= maxKids), width: 40, height: 40, fontSize: 21 }}>
+                    +
+                  </button>
                 </div>
-              )}
+              </div>
+              {/* Siempre a la vista (no aparece al tocar): así nada se corre */}
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink-2)', marginTop: 8 }}>
+                {guests - chicos === 1 ? '1 adulto' : `${guests - chicos} adultos`}
+                {chicos > 0 && ` y ${chicos === 1 ? '1 menor' : `${chicos} menores`}`}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 2, lineHeight: 1.4 }}>
+                De 7 años en adelante cuentan como adultos. Hasta 2 menores no pagan persona extra.
+              </div>
             </div>
           )}
           </Step>
