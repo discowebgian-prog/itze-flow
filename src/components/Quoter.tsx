@@ -148,7 +148,9 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   }, [maxKids]);
   const kids = { chicos };
   const [share, setShare] = useState(null); // ¿pueden compartir cama? null = sin responder
-  const [sofa, setSofa] = useState(null); // ¿quieren usar el sofá cama? null = sin responder
+  const [sofaResp, setSofa] = useState(null); // ¿quieren usar el sofá cama? null = sin responder
+  // Solo importa (y se pregunta) si cada uno quiere su cama
+  const sofa = share === false ? sofaResp : null;
   const [dist, setDist] = useState({}); // habitación → personas
   const [openRoom, setOpenRoom] = useState(''); // habitación con el selector desplegado
   const [copied, setCopied] = useState(false);
@@ -378,8 +380,8 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
     // Sin responder "¿Pueden compartir cama?" vale como sí; al responder que no, las ⭐ se acomodan solas
     const sh = left === 1 || share !== false;
     const sel = pickRooms(left, sh, sofaMode);
-    // La pregunta del sofá cama aparece cuando la sugerencia lo usa (o si ya la respondieron)
-    sofaAsk = left > 1 && share !== null && (sofa !== null || !!(pickRooms(left, sh, 'ok') || []).some((x) => x.sofa));
+    // La pregunta del sofá cama: solo si cada uno quiere su cama y la sugerencia lo usa (o si ya la respondieron)
+    sofaAsk = left > 1 && share === false && (sofa !== null || !!(pickRooms(left, sh, 'ok') || []).some((x) => x.sofa));
     if (sel) {
       recRooms = recIds(sel);
       if (sel.length > 1) sel.forEach((x) => [x.id, ...x.alts].forEach((id) => (recG[id] = recG[id] || x.g)));
@@ -788,9 +790,8 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                                           note = `${(g - conSofa) * 2} comparten cama`;
                                           warn = true;
                                         } else if (g > bi.camas) note = '1 en el sofá cama';
-                                      } else if (sofa === false && g > bi.plazas) {
+                                      } else if (share && g > bi.plazas) {
                                         note = '1 en el sofá cama';
-                                        warn = true;
                                       } else if (share === null && g > bi.camas + bi.sofa) {
                                         note = `${(g - bi.camas - bi.sofa) * 2} comparten cama`;
                                       }

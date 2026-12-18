@@ -28,7 +28,7 @@ export const ROOM_DESC = {
   P1: 'dos camas queen + sofá cama',
   P2: 'dos camas queen + sofá cama',
   P3: 'tres camas matrimoniales',
-  P4: 'cama king + sofá cama',
+  P4: 'cama king + cama individual',
   P5: 'dos camas queen + sofá cama',
   P6: 'cama matrimonial',
 };
@@ -41,7 +41,7 @@ export const ROOM_BEDS = {
   P1: { camas: 2, plazas: 4, sofa: 1 },
   P2: { camas: 2, plazas: 4, sofa: 1 },
   P3: { camas: 3, plazas: 6, sofa: 0 },
-  P4: { camas: 1, plazas: 2, sofa: 1 },
+  P4: { camas: 2, plazas: 3, sofa: 0 },
   P5: { camas: 2, plazas: 4, sofa: 1 },
   P6: { camas: 1, plazas: 2, sofa: 0 },
 };
