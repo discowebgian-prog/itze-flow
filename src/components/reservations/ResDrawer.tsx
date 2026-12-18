@@ -266,7 +266,7 @@ export function ResDrawer({
   const [payMethod, setPayMethod] = useState('efectivo');
   const [paySaving, setPaySaving] = useState(false);
   useEffect(() => setPayMode(null), [res?.id]);
-  // Totales del grupo (para "Hasta 50%" / "Total" del grupo)
+  // Totales del grupo (para cobrar la mitad o todo)
   const groupTotal = vivas.reduce((s, m) => s + (Number(m.totalAmount) || 0), 0);
   const groupPaid = vivas.reduce((s, m) => s + (Number(m.paid) || 0), 0);
   // Reparte lo que se cobra ahora entre las habitaciones que deben, según el saldo de cada una
@@ -463,7 +463,7 @@ export function ResDrawer({
                     lineHeight: 1
                   }}
                 >
-                  {ic('users', 14)}{res.totalGuests || 1} Pax
+                  {ic('users', 14)}{res.totalGuests || 1} {(Number(res.totalGuests) || 1) === 1 ? 'persona' : 'personas'}
                 </span>
                 {/* ── NUEVA ETIQUETA PIN TTLOCK ── */}
                 {res.pin_acceso && (
@@ -1093,7 +1093,7 @@ export function ResDrawer({
           {enGrupo && eqPay && (
             <CobroEquipo
               key={eqPay}
-              titulo={eqPay === 'group' ? 'Cobrar al grupo' : `Cobrar solo esta habitación (${res.room})`}
+              titulo={eqPay === 'group' ? 'Cobrar todo el grupo' : `Cobrar solo esta habitación (${res.room})`}
               deben={(eqPay === 'group' ? vivas : [res]).filter((m) => deudaDe(m) > 0)}
               pmLabel={pmLabel}
               onClose={() => setEqPay(null)}
@@ -1303,17 +1303,19 @@ export function ResDrawer({
             const gHalf = Math.round(groupTotal / 2);
             const gPlan = isGroupPay ? groupPagos(payTarget, payMethod) : [];
             const cobra = isGroupPay ? gPlan.reduce((s, x) => s + x.add, 0) : Math.max(0, payTarget - paid);
-            const quick = isGroupPay
-              ? [...(groupPaid < gHalf ? [{ k: 'Hasta 50%', v: gHalf }] : []), { k: 'Total', v: groupTotal }]
-              : [...(paid < half ? [{ k: 'Hasta 50%', v: half }] : []), { k: 'Total', v: total }];
+            // Sin pagos todavía: se elige la mitad o todo. Si ya pagaron algo, un solo botón cobra lo que falta.
+            const yaPago = (isGroupPay ? groupPaid : paid) > 0;
+            const quick = yaPago
+              ? []
+              : [{ k: 'Cobrar la mitad', v: isGroupPay ? gHalf : half }, { k: 'Cobrar todo', v: isGroupPay ? groupTotal : total }];
             return (
               <div style={{ background: 'var(--c-F0FDF4)', border: '1.5px solid var(--c-A7F3D0)', borderRadius: 16, padding: 12, marginBottom: 10 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>
                   {isGroupPay
-                    ? `Cobrar al grupo (${owing.map((m) => m.room).join(', ')})`
+                    ? `Cobrar todo el grupo (${owing.map((m) => m.room).join(', ')})`
                     : enGrupo ? `Cobrar solo esta habitación (${res.room})` : `Cobrar ${res.room}`}
                 </div>
-                {(
+                {quick.length > 0 && (
                   <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
                     {quick.map((q) => (
                       <button
@@ -1365,7 +1367,7 @@ export function ResDrawer({
                     disabled={paySaving || cobra <= 0}
                     style={{ ...mainBtn, flex: 2, minHeight: 40, fontSize: 13, background: cobra > 0 ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}
                   >
-                    {paySaving ? 'Guardando…' : 'Guardar cobro'}
+                    {paySaving ? 'Guardando…' : yaPago ? 'Cobrar saldo pendiente' : 'Guardar cobro'}
                   </button>
                   <button
                     type="button"
@@ -1866,7 +1868,7 @@ function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
         {debe && onCobrar && !cobrando && (
           <button type="button" onClick={() => onCobrar('group')}
             style={{ ...mainBtn, width: '100%', marginTop: 10, background: GROUP_COLORS.solid, color: '#fff' }}>
-            <Icon name="link" size={17} />Cobrar al grupo
+            <Icon name="link" size={17} />Cobrar todo el grupo
           </button>
         )}
       </div>
