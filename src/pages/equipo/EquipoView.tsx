@@ -92,6 +92,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const canCheck = !isDueno && puede(user, 'checkin'); // check-in/out y cobrar el saldo
   const canOpen = canBook || canCheck; // tocar el nombre abre el panel de la reserva
   const [drawerId, setDrawerId] = useState(null);
+  const volverA = useRef(null); // fue a cargar el documento desde la reserva: al terminar vuelve a ella
   const [editRes, setEditRes] = useState(null); // reserva a editar (propia: todo; ajena: solo datos del huésped)
   const [quoter, setQuoter] = useState(null); // { initialIn }
   const avisoCot = useAvisoCotizacion(canQuote); // avisa a los dueños lo que cotiza Mary
@@ -328,6 +329,10 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     }
     return true;
   }
+  function cerrarEdicion() {
+    setEditRes(null);
+    if (volverA.current) { setDrawerId(volverA.current); volverA.current = null; }
+  }
   async function guardarEdicion(p) {
     const r = editRes;
     // Extensión de estadía (si a una hospedada se le corrió la salida más tarde)
@@ -343,7 +348,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     }
     if (error) { notifyError(error, 'guardar los cambios', { keep: true }); return; }
     notify('Cambios guardados · ' + (p.guestName || r.guestName || ''));
-    setEditRes(null);
+    cerrarEdicion();
     refresh();
   }
 
@@ -613,6 +618,15 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
           <button className="rbtn" onClick={() => markRoom(r, 'lista')}><I n="circ" /> {listaTxt}</button>
         </>;
       }
+      // "Ya llegó": un solo botón, cuando la habitación está lista. Abre la reserva (saldo, documento y check-in).
+      // A quien se queda y todavía figura por llegar (entró de madrugada) le sale siempre.
+      const llega = reservas.find((x) => x.id === (est ? r.queda_id : r.entra_id));
+      const llego = llega && !est && llega.estado === 'hospedado';
+      const abreLlegada = canCheck && llega && resById(llega.id) ? () => setDrawerId(llega.id)
+        : isDueno && !own ? () => notify('A Mary este botón le abre la reserva para cobrar, cargar el documento y hacer el check-in.', 'info') : null;
+      const llegada = llega && llega.estado === 'por_llegar' && (ok || est) && abreLlegada
+        ? <button className="rbtn eq-llego" onClick={abreLlegada}><I n="rin" /> Ya llegó</button>
+        : llego ? <div className="rbtn ok"><I n="tick" /> Ya llegó</div> : null;
       return (
         <div key={r.room} className={'it ' + (ok ? 'rok' : '') + ' rs-' + r.status + ' ' + (lin ? 'rlin' : '')}>
           <div className="rnum"><small>Hab</small>{r.num}</div>
@@ -627,6 +641,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
               <div key={i} className="eq-nota"><I n="pencil" c="a" /><span>{r.notas.length > 1 && n.quien ? <b>{n.quien.split(' ')[0]}: </b> : null}{n.texto}</span></div>
             ))}
             {act}
+            {llegada}
           </div>
         </div>
       );
@@ -824,19 +839,19 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         )}</AnimatePresence>
         <AnimatePresence>{drawerId && resById(drawerId) && (
           <ResDrawer key="drawer" res={resById(drawerId)} onClose={() => setDrawerId(null)}
-            onEdit={(r) => { setDrawerId(null); setEditRes(r); }}
+            onEdit={(r) => { volverA.current = null; setDrawerId(null); setEditRes(r); }}
             onDelete={() => {}} onToggleBlacklist={() => {}}
             onOpenRes={(r) => setDrawerId(r.id)}
             onCheckIn={canCheck ? hacerCheckIn : undefined} onCheckOut={canCheck ? hacerCheckOut : undefined}
             onPay={canCheck ? cobrarPagos : undefined}
             properties={PROPS} allRes={data.allRes || []} guestDecisions={[]} isMobile={isMobile} tarifas={tarifas}
-            equipo={{ onCobrar: canCheck ? cobrar : null }} onNotaEquipo={canOpen ? notaEquipo : null} />
+            equipo={{ onCobrar: canCheck ? cobrar : null, onDocumento: canCheck ? (r) => { volverA.current = r.id; setDrawerId(null); setEditRes(r); } : null }} onNotaEquipo={canOpen ? notaEquipo : null} />
         )}</AnimatePresence>
         <AnimatePresence>{editRes && (
-          <Modal key="edit" title={editRes.propia ? 'Editar reserva' : 'Datos del huésped'} onClose={() => setEditRes(null)} isMobile={isMobile} tall>
+          <Modal key="edit" title={editRes.propia ? 'Editar reserva' : 'Datos del huésped'} onClose={cerrarEdicion} isMobile={isMobile} tall>
             <ResForm key={editRes.id} initial={editRes} onSwitchRoom={(r) => setEditRes(r)} visibleProps={PROPS} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
               soloDatos={!editRes.propia} canPrice={puede(user, 'precio')} fixedSource={editRes.propia ? 'Directo-Puerta' : ''}
-              onClose={() => setEditRes(null)} onSave={guardarEdicion} />
+              focusDoc={!!volverA.current} onClose={cerrarEdicion} onSave={guardarEdicion} />
           </Modal>
         )}</AnimatePresence>
       </div>, document.body) : null}

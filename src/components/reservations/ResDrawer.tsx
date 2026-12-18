@@ -1058,6 +1058,16 @@ export function ResDrawer({
             </div>
           )}
 
+          {/* Mary, antes del check-in: lo único que puede faltar además del saldo */}
+          {equipo?.onDocumento && res.status === 'por_llegar' && !res.url_ine_frente && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: 'var(--c-FFFBEB)', color: 'var(--c-92400E)', borderRadius: 16, padding: '12px 14px', marginBottom: 14, fontSize: 13 }}>
+              <span>Falta la foto del documento</span>
+              <button type="button" onClick={() => equipo.onDocumento(res)}
+                style={{ ...mainBtn, minHeight: 36, padding: '4px 16px', fontSize: 13, background: 'var(--c-10B981)', color: '#fff' }}>
+                Cargar
+              </button>
+            </div>
+          )}
           {/* Nota para el equipo: la ven y la escriben los dueños y Mary (supabase/nota_equipo.sql) */}
           {res.notaEquipo !== undefined && (onNotaEquipo || res.notaEquipo) && (
             <NotaEquipoBox key={res.id} res={res} onSave={onNotaEquipo} />

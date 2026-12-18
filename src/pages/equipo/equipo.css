@@ -76,3 +76,4 @@
 .eq .eq-cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 8px; }
 .eq .eq-cifras b { display: block; font-size: 28px; line-height: 1.1; }
 .eq .eq-cifras span { display: block; font-size: 13px; line-height: 1.25; color: var(--ink-2, inherit); margin-top: 2px; }
+.eq .rbtn.eq-llego:not(.ok):not(.g) { background: var(--ok); color: #fff; box-shadow: none; }
