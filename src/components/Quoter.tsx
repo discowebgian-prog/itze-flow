@@ -141,6 +141,8 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const [guests, setGuests] = useState(0); // 0 = todavía no eligieron (las habitaciones aparecen al elegir)
   // Menores (política del 11 dic 2026): de 0 a 6 años y de 7 o más. Siempre queda al menos un adulto.
   const [chicos, setChicos] = useState(0);
+  // Tocaron "Listo" en Personas: recién ahí aparecen las habitaciones (así hay tiempo de poner personas y menores)
+  const [personasOk, setPersonasOk] = useState(false);
   const [grandes, setGrandes] = useState(0);
   const maxKids = Math.max(0, guests - 1);
   useEffect(() => {
@@ -251,7 +253,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const menores = chicos + grandes;
   const pasoKey = onPaso && n > 0 && !picking
     ? JSON.stringify({
-        paso: done ? 'lista' : full || (short && !planActive) ? 'lugar' : !guests ? 'personas' : planActive || left === 0 ? 'precio' : 'habitaciones',
+        paso: done ? 'lista' : full || (short && !planActive) ? 'lugar' : !guests || (!personasOk && !planActive) ? 'personas' : planActive || left === 0 ? 'precio' : 'habitaciones',
         checkIn,
         checkOut,
         detail: guests
@@ -267,20 +269,19 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
 
   // Deslizamientos del recorrido guiado
   const allPlaced = n > 0 && guests > 0 && !planActive && left === 0 && items.length > 0;
-  const allPlacedRef = useRef(allPlaced);
-  allPlacedRef.current = allPlaced;
   // Al elegir fechas: que Personas (recién aparecida) se vea entera
   useEffect(() => {
     if (!glowKey) return;
     const t = setTimeout(() => scrollToStep(personasRef, 'nearest'), 250);
     return () => clearTimeout(t);
   }, [glowKey]);
-  // Al dejar de tocar + / − (0,4 s): el almanaque sube y quedan Personas arriba y las habitaciones a la vista
+  // Al tocar "Listo": el almanaque sube y quedan Personas arriba y las habitaciones a la vista.
+  // Tocar + / − nunca mueve la pantalla.
   useEffect(() => {
-    if (!guests) return;
-    const t = setTimeout(() => !allPlacedRef.current && scrollToStep(personasRef), 400);
+    if (!personasOk) return;
+    const t = setTimeout(() => scrollToStep(personasRef), 80);
     return () => clearTimeout(t);
-  }, [guests]);
+  }, [personasOk]);
   // Todos ubicados: las habitaciones suben y queda a la vista la cotización
   useEffect(() => {
     if (!allPlaced) return;
@@ -498,6 +499,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const stepBtn = (disabled) => ({
     width: 44,
     height: 44,
+    flexShrink: 0,
     borderRadius: '50%',
     border: 'none',
     background: disabled ? 'var(--inset)' : 'var(--fill)',
@@ -543,7 +545,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             key={'personas' + glowKey}
             num={2}
             title="Personas"
-            done={guests > 0 && (!short || planActive)}
+            done={guests > 0 && ((personasOk && !short) || planActive)}
             glow={glowKey > 0}
             boxRef={personasRef}
           >
@@ -551,7 +553,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             <button type="button" disabled={guests <= 1} onClick={() => setGuests((g) => Math.max(1, g - 1))} style={stepBtn(guests <= 1)}>
               −
             </button>
-            <div style={{ fontSize: 26, fontWeight: 800, width: 40, fontVariantNumeric: 'tabular-nums', textAlign: 'center', color: guests ? 'var(--ink)' : 'var(--handle)' }}>{guests}</div>
+            <div style={{ fontSize: 26, fontWeight: 800, width: 40, flexShrink: 0, fontVariantNumeric: 'tabular-nums', textAlign: 'center', color: guests ? 'var(--ink)' : 'var(--handle)' }}>{guests}</div>
             <button
               type="button"
               disabled={guests >= HOSTEL_CAPACITY}
@@ -560,8 +562,39 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             >
               +
             </button>
-            {/* A la derecha y siempre en su lugar: al tocar + se desvanece sin mover nada */}
-            <div aria-hidden={!!guests} style={{ fontSize: 12.5, color: 'var(--mut)', opacity: guests ? 0 : 1, transition: 'opacity .2s' }}>Tocá + para elegir</div>
+            {/* A la derecha, en un lugar fijo: la ayuda se cambia por "Listo" sin mover nada */}
+            <div style={{ display: 'grid', alignItems: 'center', justifyItems: 'start' }}>
+              <div aria-hidden={!!guests} style={{ gridArea: '1 / 1', pointerEvents: 'none', fontSize: 12.5, color: 'var(--mut)', opacity: guests ? 0 : 1, transition: 'opacity .2s' }}>Tocá + para elegir</div>
+              {(() => {
+                const ver = guests > 0 && !personasOk && !full && !planActive;
+                return (
+                  <button
+                    type="button"
+                    disabled={!ver}
+                    aria-hidden={!ver}
+                    onClick={() => setPersonasOk(true)}
+                    style={{
+                      gridArea: '1 / 1',
+                      height: 44,
+                      padding: '0 22px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: 'var(--acc)',
+                      color: '#fff',
+                      fontFamily: 'inherit',
+                      fontWeight: 700,
+                      fontSize: 15,
+                      cursor: ver ? 'pointer' : 'default',
+                      opacity: ver ? 1 : 0,
+                      pointerEvents: ver ? 'auto' : 'none',
+                      transition: 'opacity .2s',
+                    }}
+                  >
+                    Listo
+                  </button>
+                );
+              })()}
+            </div>
           </div>
           {full ? (
             <div className="pop-in" style={warnBox}>{noRoomText(av, checkIn, checkOut, guests)}</div>
@@ -688,7 +721,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             </Step>
           )}
 
-          {guests > 0 && !full && !planActive && (
+          {guests > 0 && personasOk && !full && !planActive && (
           <>
           {/* 3 · Distribución */}
           <Step num={3} title="¿Qué habitación/es prefieren?" done={left === 0}>

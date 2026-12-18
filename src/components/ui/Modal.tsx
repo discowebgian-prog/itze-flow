@@ -6,11 +6,12 @@ import { Icon } from './Icon';
 
 // ── MODAL ─────────────────────────────────────────────────────────────────────
 // tall: en el celular la hoja ocupa siempre el 92% del alto, así no crece ni se achica (y no mueve lo que estás tocando)
+// altoFijo: lo mismo también en la compu (Cotizar: la ventana centrada crecía y corría los botones)
 // Animación tipo iOS: en el celular la hoja sube desde abajo y se cierra deslizándola hacia abajo desde la barrita
 // o el título (además de la X y tocar afuera). En compu aparece al centro con un leve zoom.
 // Para que también se anime al salir, quien la usa la envuelve en <AnimatePresence> con una key.
 // icon: ícono opcional al lado del título (ej. 'calculator' en Cotizar), en azul
-export function Modal({ title, onClose, children, isMobile, tall = false, icon = '' }) {
+export function Modal({ title, onClose, children, isMobile, tall = false, altoFijo = false, icon = '' }) {
   const drag = useDragControls();
   return (
     <Backdrop
@@ -45,7 +46,7 @@ export function Modal({ title, onClose, children, isMobile, tall = false, icon =
           width: '100%',
           maxWidth: isMobile ? '100%' : 520,
           maxHeight: '92vh',
-          height: isMobile && tall ? '92vh' : undefined,
+          height: altoFijo || (isMobile && tall) ? '92vh' : undefined,
           overflow: 'auto',
           boxShadow: '0 -4px 40px rgba(0,0,0,.16)',
         }}
