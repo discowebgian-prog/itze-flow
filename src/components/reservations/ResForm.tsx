@@ -55,6 +55,7 @@ export function ResForm({
   tarifas = [],
   initialRooms = null, // desde Cotizar: [{ room, guests }] → con 2 o más arranca como grupo
   fixedSource = '', // Equipo (paso 9): canal fijo ('Directo-Puerta'); solo se muestra ese
+  personasFijas = false, // con soloDatos: no se cambia cuántos son (eso cambia el precio: va por Editar)
   soloDatos = false, // Equipo (paso 9), reserva que no cargó: solo huésped, documento y acompañantes
   contame = false, // "Contame la reserva": por ahora solo Gian y Marce (dueños)
   canPrice = true, // Equipo sin permiso "precio": tarifa, descuento y total quedan como el tarifario
@@ -940,7 +941,7 @@ export function ResForm({
   const freeStay = ratesOk && f.totalAmount !== '' && Number(f.totalAmount) <= 0 && !(Number(paidShown) > 0);
   const paidOk = multiOn && splitPay ? true : (f.paid !== '' && f.paid !== null) || freeStay;
   const cobroDone = ratesOk && paidOk && !(lateOpen && !f.lateCheckout);
-  const showPersonas = multiOn ? selRooms.length > 0 : ((!isHostel || selRoom) && maxG > 1) || f.companions.length > 0;
+  const showPersonas = personasFijas ? f.companions.length > 0 : multiOn ? selRooms.length > 0 : ((!isHostel || selRoom) && maxG > 1) || f.companions.length > 0;
   const personasDone = multiOn || f.companions.every((c) => (c.name || '').trim());
   // Números de los pasos (sin habitación fuera del hostel, sin Personas si no corresponde)
   const nums = {};
@@ -1934,7 +1935,7 @@ export function ResForm({
         />
       )}
 
-      {!multiOn && (!isHostel || selRoom) && maxG > 1 && (
+      {!personasFijas && !multiOn && (!isHostel || selRoom) && maxG > 1 && (
         <div style={{ marginBottom: 14 }}>
           <label
             style={{

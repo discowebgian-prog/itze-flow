@@ -79,3 +79,12 @@ export function prepRes(newRes) {
         };
       return { datosLimpios, reservaParaEstado };
 }
+
+// Solo lo del huésped (nombre, contacto, documento y acompañantes). Es lo que se guarda al tocar
+// "Cargar" desde la reserva el día que llega: precio, fechas y pagos no se tocan.
+const CONTACTO = ['huesped', 'telefono', 'email', 'nacionalidad', 'tipo_doc', 'num_doc', 'url_ine_frente', 'url_ine_dorso', 'fecha_nacimiento', 'acompanantes'];
+export function soloContacto(datosLimpios) {
+  const datos = {};
+  CONTACTO.forEach((c) => { if (datosLimpios[c] !== undefined) datos[c] = datosLimpios[c]; });
+  return datos;
+}

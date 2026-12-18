@@ -33,7 +33,7 @@ import { Quoter } from '../../components/Quoter';
 import { ResForm } from '../../components/reservations/ResForm';
 import { ResDrawer } from '../../components/reservations/ResDrawer';
 import { puede } from '../../lib/roles';
-import { prepRes } from '../../lib/resDb';
+import { prepRes, soloContacto } from '../../lib/resDb';
 import { extensionDe } from '../../lib/reservations';
 import { PERSON_FIELDS } from '../../lib/groups';
 import { PROPS } from '../../lib/constants';
@@ -339,12 +339,9 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     const ext = extensionDe(r, p.checkOut);
     const { datosLimpios } = prepRes(ext ? { ...p, ...ext } : p.extendidaNoches === undefined && r.extendidaNoches !== undefined ? { ...p, extendidaNoches: r.extendidaNoches, checkoutOriginal: r.checkoutOriginal } : p);
     let error;
-    if (r.propia) ({ error } = await supabase.from('reservas').update({ ...datosLimpios, modificado_por: myName }).eq('id', r.id));
+    if (r.propia) ({ error } = await supabase.from('reservas').update({ ...(volverA.current ? soloContacto(datosLimpios) : datosLimpios), modificado_por: myName }).eq('id', r.id));
     else {
-      const k = ['huesped', 'telefono', 'email', 'nacionalidad', 'tipo_doc', 'num_doc', 'url_ine_frente', 'url_ine_dorso', 'fecha_nacimiento', 'acompanantes'];
-      const datos = {};
-      k.forEach((c) => { if (datosLimpios[c] !== undefined) datos[c] = datosLimpios[c]; });
-      ({ error } = await supabase.rpc('equipo_contacto', { p_id: String(r.id), p_datos: datos }));
+      ({ error } = await supabase.rpc('equipo_contacto', { p_id: String(r.id), p_datos: soloContacto(datosLimpios) }));
     }
     if (error) { notifyError(error, 'guardar los cambios', { keep: true }); return; }
     notify('Cambios guardados · ' + (p.guestName || r.guestName || ''));
@@ -848,9 +845,9 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
             equipo={{ onCobrar: canCheck ? cobrar : null, onDocumento: canCheck ? (r) => { volverA.current = r.id; setDrawerId(null); setEditRes(r); } : null }} onNotaEquipo={canOpen ? notaEquipo : null} />
         )}</AnimatePresence>
         <AnimatePresence>{editRes && (
-          <Modal key="edit" title={editRes.propia ? 'Editar reserva' : 'Datos del huésped'} onClose={cerrarEdicion} isMobile={isMobile} tall>
+          <Modal key="edit" title={editRes.propia && !volverA.current ? 'Editar reserva' : 'Datos del huésped'} onClose={cerrarEdicion} isMobile={isMobile} tall>
             <ResForm key={editRes.id} initial={editRes} onSwitchRoom={(r) => setEditRes(r)} visibleProps={PROPS} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
-              soloDatos={!editRes.propia} canPrice={puede(user, 'precio')} fixedSource={editRes.propia ? 'Directo-Puerta' : ''}
+              soloDatos={!editRes.propia || !!volverA.current} personasFijas={editRes.propia && !!volverA.current} canPrice={puede(user, 'precio')} fixedSource={editRes.propia ? 'Directo-Puerta' : ''}
               focusDoc={!!volverA.current} onClose={cerrarEdicion} onSave={guardarEdicion} />
           </Modal>
         )}</AnimatePresence>
