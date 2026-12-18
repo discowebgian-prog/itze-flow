@@ -618,15 +618,15 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
           <button className="rbtn" onClick={() => markRoom(r, 'lista')}><I n="circ" /> {listaTxt}</button>
         </>;
       }
-      // "Ya llegó": un solo botón, cuando la habitación está lista. Abre la reserva (saldo, documento y check-in).
+      // "Hacer Check-in": un solo botón, cuando la habitación está lista. Abre la reserva (saldo, documento y check-in).
       // A quien se queda y todavía figura por llegar (entró de madrugada) le sale siempre.
       const llega = reservas.find((x) => x.id === (est ? r.queda_id : r.entra_id));
       const llego = llega && !est && llega.estado === 'hospedado';
       const abreLlegada = canCheck && llega && resById(llega.id) ? () => setDrawerId(llega.id)
         : isDueno && !own ? () => notify('A Mary este botón le abre la reserva para cobrar, cargar el documento y hacer el check-in.', 'info') : null;
       const llegada = llega && llega.estado === 'por_llegar' && (ok || est) && abreLlegada
-        ? <button className="rbtn eq-llego" onClick={abreLlegada}><I n="rin" /> Ya llegó</button>
-        : llego ? <div className="rbtn ok"><I n="tick" /> Ya llegó</div> : null;
+        ? <button className="rbtn eq-llego" onClick={abreLlegada}><I n="rin" /> Hacer Check-in</button>
+        : llego ? <div className="rbtn ok"><I n="tick" /> Check-in hecho</div> : null;
       return (
         <div key={r.room} className={'it ' + (ok ? 'rok' : '') + ' rs-' + r.status + ' ' + (lin ? 'rlin' : '')}>
           <div className="rnum"><small>Hab</small>{r.num}</div>
