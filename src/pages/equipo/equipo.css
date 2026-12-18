@@ -68,3 +68,4 @@
 .eq .eq-dias button.on { background: var(--acc); color: #fff; }
 .eq .eq-dias button.on span { color: #fff; }
 .eq .eq-dias button.on .ic { opacity: 1; }
+.eq .eq-usob { font-size: 14px; color: var(--ink-2, inherit); margin-top: 2px; line-height: 1.35; }

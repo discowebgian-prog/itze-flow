@@ -13,13 +13,20 @@ export function IneUploader({ f, onUploadFrente, onUploadDorso, onScan }) {
   const [loadingD, setLoadingD] = useState(false);
   const [scan, setScan] = useState({ status: 'idle', text: '' });
   const lastScan = useRef(0);
+  const carga = useRef(''); // la misma para todas las fotos de este formulario
 
   // Corre aparte de la subida: si la lectura falla, la foto se guarda igual.
   const readDocument = async (file) => {
     const scanId = ++lastScan.current;
     setScan({ status: 'reading', text: SCAN.reading });
     try {
-      const data = await scanDocument(file);
+      const data = await scanDocument(file, {
+        carga: (carga.current = carga.current || crypto.randomUUID()),
+        reserva: f.id ? String(f.id) : '',
+        habitacion: f.room || '',
+        desde: f.checkIn || '',
+        hasta: f.checkOut || '',
+      });
       if (scanId !== lastScan.current) return;
       if (data) {
         onScan(data);

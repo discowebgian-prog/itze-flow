@@ -26,6 +26,9 @@ export const MOV_TIPO = {
   checkout: { icon: 'checkOut', col: 'var(--c-EA580C)', bg: 'var(--c-FFF7ED)' },
   cobro: { icon: 'money', col: 'var(--c-059669)', bg: 'var(--c-ECFDF5)' },
   cotizacion: { icon: 'calculator', col: 'var(--c-2563EB)', bg: 'var(--c-EFF6FF)' },
+  cotizacion_dejada: { icon: 'calculator', col: 'var(--c-EA580C)', bg: 'var(--c-FFF7ED)' },
+  cotizacion_sin_lugar: { icon: 'calculator', col: 'var(--c-EA580C)', bg: 'var(--c-FFF7ED)' },
+  documento: { icon: 'camera', col: 'var(--c-7C3AED)', bg: 'var(--c-F5F3FF)' },
   nota: { icon: 'chat', col: 'var(--c-EA580C)', bg: 'var(--c-FFF7ED)' },
 };
 
@@ -43,6 +46,9 @@ export function movTexto(m) {
     case 'checkout': return { title: `${por} hizo el check-out`, body: quien };
     case 'nota': return m.nota ? { title: `${por} dejó una nota para el equipo`, body: `${quien}: “${m.nota}”` } : { title: `${por} borró la nota para el equipo`, body: quien };
     case 'cotizacion': return { title: `${por} hizo una cotización`, body: [m.habitacion, m.nota].filter(Boolean).join(' · ') + fechas + ` · ${plata(m.monto)}` };
+    case 'cotizacion_dejada': return { title: `${por} dejó una cotización a mitad`, body: (m.nota || '') + fechas };
+    case 'cotizacion_sin_lugar': return { title: `${por} cotizó y no había lugar`, body: (m.nota ? m.nota + fechas : fechas.slice(3)) };
+    case 'documento': return { title: `${por} está cargando un documento`, body: ((m.habitacion || '') + fechas).replace(/^ · /, '') || 'Claude está leyendo la foto' };
     case 'cancelacion': return { title: `${por} canceló una reserva`, body: quien + fechas };
     default: return { title: `${por} cambió una reserva`, body: quien + fechas };
   }

@@ -446,9 +446,10 @@ export default function AppMejorada() {
   // Tocar un movimiento de Mary abre el panel de esa reserva
   const openMov = (m) => {
     // Una cotización no tiene reserva: abre Cotizar con esas fechas
-    if (m.tipo === 'cotizacion') return openQuoteDates(m.fecha_ingreso, m.fecha_salida);
+    if (String(m.tipo).startsWith('cotizacion')) return openQuoteDates(m.fecha_ingreso, m.fecha_salida);
     const r = res.find((x) => String(x.id) === String(m.reserva_id));
     if (r) setDrawer(r);
+    else if (m.tipo === 'documento') notify('Era una reserva nueva: si Mary la guardó, está en sus movimientos.', 'info');
     else notify('Esa reserva ya no está en Flow (puede que se haya eliminado).', 'info');
   };
   const marcarVisto = (ids) => movs.marcarVisto(ids, who);

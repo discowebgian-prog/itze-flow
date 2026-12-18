@@ -21,6 +21,7 @@ import { fmt } from '../../lib/dates';
 import { TIPS, careLine, WATER_NUDGE, waterText, HELP } from '../../lib/equipoVoz';
 import { I } from './icons';
 import { movTexto, cuando, visoTexto } from '../../lib/movimientos';
+import { UsoMary } from './UsoMary';
 import { useAvisoCotizacion } from '../../lib/avisoCotizacion';
 import { pushSupported, pushGranted, pushBlocked, isIOS, isStandalone, enablePush, syncPush } from '../../lib/push';
 import Sortable from 'sortablejs';
@@ -440,7 +441,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
 
   // Movimientos de Mary con reservas (paso 9, solo dueños): los que faltan ver quedan hasta tocar "Visto";
   // los vistos de hoy quedan abajo en gris y al día siguiente se limpian (como Limpieza)
-  const MOV_I = { nueva: 'cal', edicion: 'pencil', cancelacion: 'alert', checkin: 'rin', checkout: 'rout', cobro: 'check', nota: 'pencil', cotizacion: 'calc' };
+  const MOV_I = { nueva: 'cal', edicion: 'pencil', cancelacion: 'alert', checkin: 'rin', checkout: 'rout', cobro: 'check', nota: 'pencil', cotizacion: 'calc', cotizacion_dejada: 'calc', cotizacion_sin_lugar: 'calc', documento: 'pencil' };
   const movSec = () => {
     if (!own || !movs.length) return null;
     const pend = movs.filter((m) => !m.visto), vis = movs.filter((m) => m.visto);
@@ -729,6 +730,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         {view === 'mary' ? (closed ? <div className="closed"><I n="check" c="g" /> Día cerrado · Gracias por todo 💛</div> : all ? <button className="btn fin2" onClick={() => role === 'mary' && setFin(pendNames.length ? 'warn' : 'first')}><I n="moon" /> Cerrar el día</button> : null) : null}
       </div>
       {movSec()}
+      {own ? <UsoMary movs={movs} /> : null}
       {view === 'owner'
         ? <>{obsSec('am', <><I n="pencil" />Avisos de Mary</>, obsM)}{obsSec('mm', <><I n="megaphone" />Mensajes para Mary</>, obsO)}</>
         : <>{obsSec('mt', <><I n="megaphone" />Mensajes para ti</>, obsO)}{obsSec('la', <><I n="pencil" />Lo que anotaste hoy</>, obsM)}</>}
@@ -793,21 +795,21 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         onClose={() => setFin(null)} /> : null}
       {(canQuote || canOpen) && typeof document !== 'undefined' ? createPortal(<div style={{ fontFamily: 'var(--font)', color: 'var(--ink)', WebkitFontSmoothing: 'antialiased' }}>
         <AnimatePresence>{quoter && (
-          <Modal key="quoter" title="Cotizar" icon="calculator" onClose={() => { setQuoter(null); avisoCot.enviar(); }} isMobile={isMobile} tall>
-            <Quoter sinWhatsApp allRes={data.allRes || []} tarifas={tarifas} initialIn={quoter.initialIn || ''} onQuote={avisoCot.cotizo} onClose={() => { setQuoter(null); avisoCot.enviar(); }}
-              onReserve={({ queue }) => { setQuoter(null); if (canBook) { avisoCot.esperar(); abrirReserva(queue); } else avisoCot.enviar(); }} />
+          <Modal key="quoter" title="Cotizar" icon="calculator" onClose={() => { setQuoter(null); avisoCot.cerrar(); }} isMobile={isMobile} tall>
+            <Quoter sinWhatsApp allRes={data.allRes || []} tarifas={tarifas} initialIn={quoter.initialIn || ''} onPaso={avisoCot.paso} onClose={() => { setQuoter(null); avisoCot.cerrar(); }}
+              onReserve={({ queue }) => { setQuoter(null); if (canBook) { avisoCot.alFormulario(); abrirReserva(queue); } else avisoCot.cerrar(); }} />
           </Modal>
         )}</AnimatePresence>
         <AnimatePresence>{form && (
-          <Modal key="new" title={form.chain ? `Nueva reserva · ${form.chain.i} de ${form.chain.total} (cambio de habitación)` : 'Nueva reserva'} onClose={() => { setForm(null); avisoCot.enviar(); }} isMobile={isMobile} tall>
+          <Modal key="new" title={form.chain ? `Nueva reserva · ${form.chain.i} de ${form.chain.total} (cambio de habitación)` : 'Nueva reserva'} onClose={() => { setForm(null); avisoCot.cerrar(); }} isMobile={isMobile} tall>
             <ResForm key={form.key} visibleProps={PROPS} prefillProp="hostel" prefillDate={form.initial?.checkIn || t}
               initial={form.initial} initialRooms={form.rooms || null} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
               fixedSource="Directo-Puerta" canPrice={puede(user, 'precio')}
-              onClose={() => { setForm(null); avisoCot.enviar(); }}
+              onClose={() => { setForm(null); avisoCot.cerrar(); }}
               onSave={async (p) => {
                 const ok = await guardarReserva(p);
                 if (!ok) return;
-                avisoCot.descartar(); // ya les llega "cargó una reserva"
+                avisoCot.reservada(); // ya les llega "cargó una reserva"
                 const q = form.queue || [];
                 if (!q.length) { setForm(null); return; }
                 // Cambio de habitación: abre la siguiente con los mismos datos del huésped

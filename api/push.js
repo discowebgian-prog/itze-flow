@@ -233,6 +233,10 @@ export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
     if (r.tipo === 'cotizacion') {
       return { target: 'dueno', title: `${por} hizo una cotización`, body: [r.habitacion, r.nota].filter(Boolean).join(' · ') + ` · ${diaCorto(r.fecha_ingreso)} → ${diaCorto(r.fecha_salida)} · ${plata(r.monto)}` };
     }
+    const dias = r.fecha_ingreso && r.fecha_salida ? `${diaCorto(r.fecha_ingreso)} → ${diaCorto(r.fecha_salida)}` : '';
+    if (r.tipo === 'cotizacion_dejada') return { target: 'dueno', title: `${por} dejó una cotización a mitad`, body: [r.nota, dias].filter(Boolean).join(' · ') };
+    if (r.tipo === 'cotizacion_sin_lugar') return { target: 'dueno', title: `${por} cotizó y no había lugar`, body: [r.nota, dias].filter(Boolean).join(' · ') };
+    if (r.tipo === 'documento') return { target: 'dueno', title: `${por} está cargando un documento`, body: [r.habitacion, dias].filter(Boolean).join(' · ') || 'Claude está leyendo la foto' };
     if (r.tipo === 'cobro') return { target: 'dueno', title: `${por} cobró ${plata(r.monto)} en ${forma}`, body: quien };
     if (r.tipo === 'checkin') return { target: 'dueno', title: `${por} hizo el check-in`, body: quien };
     if (r.tipo === 'cancelacion') return { target: 'dueno', title: `${por} canceló una reserva`, body: quien };
