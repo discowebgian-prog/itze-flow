@@ -1093,7 +1093,7 @@ export function ResDrawer({
           {enGrupo && eqPay && (
             <CobroEquipo
               key={eqPay}
-              titulo={eqPay === 'group' ? 'Cobrar al grupo' : `Cobrar ${res.room}`}
+              titulo={eqPay === 'group' ? 'Cobrar al grupo' : `Cobrar solo esta habitación (${res.room})`}
               deben={(eqPay === 'group' ? vivas : [res]).filter((m) => deudaDe(m) > 0)}
               pmLabel={pmLabel}
               onClose={() => setEqPay(null)}
@@ -1311,7 +1311,7 @@ export function ResDrawer({
                 <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--c-065F46)', marginBottom: 8 }}>
                   {isGroupPay
                     ? `Cobrar al grupo (${owing.map((m) => m.room).join(', ')})`
-                    : `Cobrar ${res.room}`}
+                    : enGrupo ? `Cobrar solo esta habitación (${res.room})` : `Cobrar ${res.room}`}
                 </div>
                 {(
                   <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
@@ -1871,8 +1871,8 @@ function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
         )}
       </div>
       {!soloBooking && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '8px 4px 0 16px', minHeight: 32, fontSize: 12.5, color: 'var(--c-6B7280)' }}>
-          <span style={{ minWidth: 0 }}>
+        <div style={{ padding: '10px 16px 0', fontSize: 13, color: 'var(--c-6B7280)' }}>
+          <span>
             Esta habitación ({res.room}):{' '}
             {mia === null ? 'la cobra Booking' : mia > 0 ? (
               <>debe <b style={{ color: 'var(--c-B45309)' }}>{currency(mia)}</b>{!res.sinMontos && <> de {currency(res.totalAmount)}</>}</>
@@ -1885,8 +1885,8 @@ function GrupoSaldo({ res, vivas, sinTotales, cobrando, onCobrar, pmLabel }) {
           {/* Si es la única que debe, alcanza con el botón grande */}
           {mia > 0 && mia < saldo && onCobrar && !cobrando && (
             <button type="button" onClick={() => onCobrar('room')}
-              style={{ ...mainBtn, minHeight: 34, padding: '4px 12px', fontSize: 12.5, background: 'var(--card)', border: '1px solid var(--line)', color: 'var(--c-047857)', flexShrink: 0 }}>
-              Cobrar {res.room}
+              style={{ ...mainBtn, width: '100%', minHeight: 40, marginTop: 8, fontSize: 13.5, background: 'var(--card)', border: '1px solid var(--line)', color: 'var(--c-047857)' }}>
+              Cobrar solo esta habitación ({res.room})
             </button>
           )}
         </div>
