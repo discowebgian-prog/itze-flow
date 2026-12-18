@@ -11,6 +11,7 @@ import { notify, notifyError, nowMerida } from '../../lib/voice';
 import {
   PROP, hoyStr, mananaStr, prevOf, hhmm, ampm, money, RST, roomsOfDay, linOn, rOrd, rKey, stayDay, priceToday,
   ALLZ, ALLH, ZONE_ROOMS, COMMON, PRIV, SECTORES, sectorOf, DOWS, progLabel, loadEquipo, shrink, WA,
+  faltaLimpiar, quedoPorLibre, vuelveEl,
 } from '../../lib/equipo';
 import { ROOMS } from '../../lib/constants';
 import { cerradaEn } from '../../lib/cierres';
@@ -99,13 +100,14 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     return () => window.removeEventListener('resize', r);
   }, []);
 
-  const [data, setData] = useState({ tareas: [], fotos: {}, dia: null, insumos: [], marcas: [], reservas: [], tarifas: [] });
+  const [data, setData] = useState({ tareas: [], fotos: {}, dia: null, libres: [], insumos: [], marcas: [], reservas: [], tarifas: [] });
   const [loaded, setLoaded] = useState(false);
   const [loadErr, setLoadErr] = useState('');
   useCierres(); // habitaciones cerradas: si cambian, se redibuja
   const [, setTick] = useState(0);
   const [dial, setDial] = useState(false);
   const [showDay, setShowDay] = useState(false);
+  const [libreOpen, setLibreOpen] = useState(false); // hoja para marcar los días libres de Mary
   const [zoom, setZoom] = useState('');
   const [ask, setAsk] = useState(null); // { text, yes, resolve }
   const [sheet, setSheet] = useState(null); // nota: { edit }
@@ -175,6 +177,9 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const { tareas, fotos, dia, insumos, marcas, reservas, tarifas } = data;
   const closed = !!dia?.cerrado;
   const started = dia?.empezo_en || null;
+  const libres = new Set(data.libres || []);
+  const libre = libres.has(t); // hoy Mary no trabaja: limpian los dueños
+  const puedeMarcar = own && libre; // ese día los dueños tildan las tareas
 
   // ── confirmación (en vez de confirm()) ──────────────────────────────────────
   const confirmar = (text, yes = 'Sí') => new Promise((resolve) => setAsk({ text, yes, resolve }));
@@ -185,7 +190,9 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const isDone = (x) => (x.tipo === 'rutina' ? x.hecha_fecha === t : !!x.hecha);
   const mine = tareas.filter((x) => x.tipo === 'rutina' || (x.tipo === 'hoy' && (x.fecha === t || (!x.hecha && x.fecha < t))));
   const srt = (a) => a.slice().sort((p, q) => (isDone(p) - isDone(q)) || ((p.orden ?? 1e9) - (q.orden ?? 1e9)) || (p.creada_en < q.creada_en ? -1 : 1));
-  const late = srt(mine.filter((x) => x.tipo === 'hoy' && x.fecha < t));
+  const viejas = mine.filter((x) => x.tipo === 'hoy' && x.fecha < t);
+  const back = srt(viejas.filter((x) => quedoPorLibre(x.fecha, libres, t))); // de su día libre: no son "pendientes"
+  const late = srt(viejas.filter((x) => !quedoPorLibre(x.fecha, libres, t)));
   const hoy = srt(mine.filter((x) => x.tipo === 'hoy' && x.fecha === t));
   const fij = srt(mine.filter((x) => x.tipo === 'rutina'));
   const total = mine.length, done = mine.filter(isDone).length, all = total > 0 && done === total;
@@ -220,7 +227,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   });
 
   async function tog(x) {
-    if (role === 'owner' && !(x.tipo === 'mensaje')) return; // los dueños no tildan tareas (solo Mary)
+    if (role === 'owner' && x.tipo !== 'mensaje' && !puedeMarcar) return; // los dueños solo tildan tareas en el día libre de Mary
     const patch = x.tipo === 'rutina'
       ? { hecha_fecha: x.hecha_fecha === t ? null : t, hecha_por_nombre: myName }
       : { hecha: !x.hecha, hecha_en: new Date().toISOString(), hecha_por_nombre: myName };
@@ -233,6 +240,12 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     const { error } = await supabase.from('equipo_tareas').delete().eq('id', x.id);
     if (error) return fail(error);
     if (x.foto && !tareas.some((q) => q.id !== x.id && q.foto === x.foto)) supabase.storage.from('equipo_fotos').remove([x.foto]);
+    refresh();
+  }
+  async function marcarLibre(d, on) {
+    patchLocal('libres', (a) => (on ? [...(a || []), d] : (a || []).filter((q) => q !== d)));
+    const { error } = await supabase.rpc('equipo_dia_libre', { p_fecha: d, p_libre: on });
+    if (error) return fail(error);
     refresh();
   }
   async function startDay() {
@@ -402,7 +415,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       ? (d ? <div className="ack ok"><I n="tick" /> Atendido{hr}</div> : <button className="btn okb" onClick={() => tog(x)}><I n="tick" /> Listo</button>)
       : d ? <div className="ack ok"><I n="tick" /> Lo vieron</div> : null;
     const noCk = x.tipo === 'mensaje' || x.tipo === 'programada' || x.tipo === 'salida' || (x.tipo === 'hoy' && x.fecha > t);
-    const ck = noCk ? null : role === 'owner'
+    const ck = noCk ? null : role === 'owner' && !puedeMarcar
       ? <span className="ck">{d ? <I n="tick" /> : null}</span>
       : <button className="ck" onClick={() => tog(x)} aria-label="Hecho">{d ? <I n="tick" /> : null}</button>;
     const canEdit = (own && !n) || (role === 'mary' && n);
@@ -492,7 +505,8 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     const occ = new Set(list.filter((r) => r.status !== 'salida').map((r) => r.room));
     const free = ROOMS.filter((r) => !occ.has(r.id) && !cerradaEn(r.id, t)).map((r) => {
       const x = list.find((q) => q.room === r.id);
-      return { n: r.id.replace(/^P/, ''), ok: !x || !!x.ready_at, rate: priceToday(r.id, t, tarifas) };
+      const sucia = x ? null : faltaLimpiar(r.id, reservas, marcas, t); // se fueron otro día y nadie la marcó lista
+      return { id: r.id, n: r.id.replace(/^P/, ''), ok: x ? !!x.ready_at : !sucia, sucia, rate: priceToday(r.id, t, tarifas) };
     });
     const cerradas = ROOMS.filter((r) => !occ.has(r.id)).map((r) => ({ n: r.id.replace(/^P/, ''), c: cerradaEn(r.id, t) })).filter((x) => x.c);
     const freeSec = (
@@ -504,6 +518,10 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
             <div className={'rfr' + (canQuote ? ' eq-tap' : '')} key={fr.n} onClick={canQuote ? () => setQuoter({ initialIn: t }) : undefined}>
               <div className="rft"><b>Hab {fr.n}</b><span className={'rfst ' + (fr.ok ? 'ok' : '')}>{fr.ok ? 'lista' : 'falta limpiar'}</span><span className={'rfp ' + (fr.rate ? '' : 'rfq')}>{fr.rate ? money(fr.rate.price) : 'consultar precio'}</span></div>
               {fr.rate ? <div className="muted rfd">Tarifa para {fr.rate.guests} personas{fr.rate.extra ? ' · ' + money(fr.rate.extra) + ' por persona adicional' : ''}</div> : null}
+              {fr.sucia ? <>
+                <div className="muted rfd">Se fueron el {oneDay(fr.sucia)} y quedó sin marcar.</div>
+                <button className="rbtn" onClick={(e) => { e.stopPropagation(); markRoom({ room: fr.id, num: fr.n, ready_at: null }, 'lista'); }}><I n="circ" /> Marcar como lista</button>
+              </> : null}
             </div>
           ))}
           {!own ? <><div className="muted rfm">{canQuote ? 'Precio por noche de hoy. Para varias noches, más personas o promos, toca Cotizar :)' : 'Precio por noche de hoy. Para promos o varias noches, consulta antes :)'}</div>{canQuote ? <button className="pill rfwa" onClick={() => setQuoter({ initialIn: t })}><I n="calc" c="a" /> Cotizar</button> : null}</> : null}
@@ -582,10 +600,15 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
           <button className="rbtn" onClick={() => markRoom(r, 'lista')}><I n="circ" /> {est ? (lin ? 'Marcar cambio hecho' : 'Marcar repaso hecho') : 'Marcar como lista'}</button>
         </>;
       } else {
-        if (ok) act = <div className="ack ok"><I n="tick" /> {out ? outTxt + ' · ' : ''}{doneTxt}</div>;
+        // Los dueños también la pueden dejar lista (cuando limpian ellos)
+        const listaTxt = est ? (lin ? 'Marcar cambio hecho' : 'Marcar repaso hecho') : 'Marcar como lista';
+        if (ok) act = <button className="rbtn ok" onClick={() => markRoom(r, 'lista')}><I n="tick" /> {out ? outTxt + ' · ' : ''}{doneTxt}</button>;
         else if (hasOut && !out) act = <><div className="ack">Todavía no salen</div><button className="rbtn g" onClick={() => markRoom(r, 'salieron')}><I n="rout" /> Marcar que salieron</button></>;
-        else if (out) act = <><button className="rbtn ok" onClick={() => markRoom(r, 'salieron')}><I n="tick" /> {outTxt}</button><div className="ack">Falta dejarla lista</div></>;
-        else act = <div className="ack">{est ? (lin ? 'Cambio pendiente' : 'Repaso pendiente') : 'Todavía no está lista'}</div>;
+        else act = <>
+          {out ? <button className="rbtn ok" onClick={() => markRoom(r, 'salieron')}><I n="tick" /> {outTxt}</button> : null}
+          <div className="ack">{out ? 'Falta dejarla lista' : est ? (lin ? 'Cambio pendiente' : 'Repaso pendiente') : 'Todavía no está lista'}</div>
+          <button className="rbtn" onClick={() => markRoom(r, 'lista')}><I n="circ" /> {listaTxt}</button>
+        </>;
       }
       return (
         <div key={r.room} className={'it ' + (ok ? 'rok' : '') + ' rs-' + r.status + ' ' + (lin ? 'rlin' : '')}>
@@ -654,17 +677,44 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         <button className="fdlink" onClick={() => setShowDay(true)}>Ver mi día</button>
       </div>
     );
+  } else if (view === 'mary' && libre && !showDay) {
+    const v = vuelveEl(libres, t);
+    body = (
+      <div className="endscreen">
+        <div className="fdic big2"><I n="coffee" /></div>
+        <div className="eth">Hoy es tu día libre</div>
+        <div className="ets">Descansa, {maryName}. Hoy nos encargamos nosotros.</div>
+        <div className="etb" style={{ marginTop: 18 }}>{v === mananaStr() ? 'Nos vemos mañana 💛' : `Nos vemos el ${oneDay(v)} 💛`}</div>
+        <button className="fdlink" onClick={() => setShowDay(true)}>Ver el día igual</button>
+      </div>
+    );
   } else {
     const [mi, mc, mt] = !total ? ['smile', 'a', 'Hoy no hay tareas cargadas'] : all ? ['check', 'g', '¡Todo listo!'] : pct === 0 ? ['sun', 'a', '¡Arrancamos el día!'] : pct < 50 ? ['zap', 'a', '¡Buen ritmo!'] : ['sparkles', 'a', '¡Ya casi!'];
     const td = new Date(now); td.setDate(td.getDate() + 1); const tm = mananaStr(), tdw = td.getDay();
-    const onTm = (x) => (x.tipo === 'hoy' ? x.fecha > t : x.tipo === 'programada' && (x.dias_semana && x.dias_semana.length ? x.dias_semana.includes(tdw) && x.fecha <= tm : x.fecha === tm));
+    const tmLibre = libres.has(tm);
+    const repite = (x, dw, d) => x.tipo === 'programada' && x.dias_semana && x.dias_semana.length && x.dias_semana.includes(dw) && x.fecha <= d;
+    const noCargadas = libre ? tareas.filter((x) => repite(x, now.getDay(), t) && !tareas.some((q) => q.plantilla_id === x.id && q.fecha === t)) : [];
+    const proximos = [...libres].filter((d) => d > t).sort();
+    const onTm = (x) => (x.tipo === 'hoy' ? x.fecha > t : x.tipo === 'programada' && (x.dias_semana && x.dias_semana.length ? !tmLibre && x.dias_semana.includes(tdw) && x.fecha <= tm : x.fecha === tm));
     body = <>
       {view === 'owner' && supTop ? supSec() : null}
-      {view === 'owner' ? <div className="stl">{started ? <><I n="sun" c="a" /> Mary empezó su día a las {hhmm(started)}</> : <><I n="sun" c="m" /> Mary todavía no empezó su día</>}</div> : null}
+      {view === 'owner' ? (libre ? (
+        <div className="card eq-libre">
+          <div className="eq-libh"><I n="coffee" c="a" /> Mary tiene el día libre</div>
+          <div className="muted">Hoy limpian ustedes: pueden tildar las tareas y dejar listas las habitaciones. A ella no le llegan avisos; lo que le escriban lo ve cuando vuelve.</div>
+          {noCargadas.length ? <div className="muted eq-libn">Hoy no se cargó: {noCargadas.map((x) => x.texto).join(' · ')}</div> : null}
+          <button className="pill" onClick={() => setLibreOpen(true)}><I n="cal" c="a" /> Cambiar días libres</button>
+        </div>
+      ) : (
+        <div className="stl eq-stl">
+          <span>{started ? <><I n="sun" c="a" /> Mary empezó su día a las {hhmm(started)}</> : <><I n="sun" c="m" /> Mary todavía no empezó su día</>}</span>
+          <button className="pill" onClick={() => setLibreOpen(true)}><I n="coffee" c="a" /> {proximos.length ? `Libre el ${oneDay(proximos[0])}` : 'Día libre'}</button>
+        </div>
+      )) : null}
       {view === 'mary' && !closed && !started ? (
         <div className="card startc">
           <div className="fdic"><I n="sun" /></div>
-          <div className="stt">¡Buen día, {maryName}!</div>
+          <div className="stt">{libres.has(prevOf(t)) ? `¡Qué bueno tenerte de vuelta, ${maryName}!` : `¡Buen día, ${maryName}!`}</div>
           <div className="muted">Cuando llegues, toca aquí para empezar tu jornada.</div>
           <button className="btn fdbig" onClick={startDay} disabled={role !== 'mary'}><I n="sun" /> Empezar mi día</button>
         </div>
@@ -681,13 +731,16 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         ? <>{obsSec('am', <><I n="pencil" />Avisos de Mary</>, obsM)}{obsSec('mm', <><I n="megaphone" />Mensajes para Mary</>, obsO)}</>
         : <>{obsSec('mt', <><I n="megaphone" />Mensajes para ti</>, obsO)}{obsSec('la', <><I n="pencil" />Lo que anotaste hoy</>, obsM)}</>}
       {roomsSec()}
-      {sec('late', <><I n="history" />{late.length === 1 ? '¡Acuérdate de este pendiente de ayer!' : '¡Acuérdate de estos pendientes de ayer!'}</>, late, 'late')}
+      {sec('late', <><I n="history" />{late.every((x) => x.fecha === prevOf(t))
+        ? (late.length === 1 ? '¡Acuérdate de este pendiente de ayer!' : '¡Acuérdate de estos pendientes de ayer!')
+        : (late.length === 1 ? '¡Acuérdate de este pendiente de antes!' : '¡Acuérdate de estos pendientes de antes!')}</>, late, 'late')}
+      {sec('back', <><I n="coffee" />{own ? 'Quedó de su día libre' : 'Esto quedó para hoy'}</>, back, 'back')}
       {sec('hoy', <><I n="sun" />Tareas de hoy</>, hoy, 'hoy')}
       {sec('fija', <><I n="repeat" />Rutina diaria</>, fij, 'fija')}
       {view === 'owner' ? sec('sal', <><I n="rout" />Con cada salida</>, srt(tareas.filter((x) => x.tipo === 'salida')), 'sal') : null}
-      {view === 'owner' ? sec('man', <><I n="moon" />Para mañana</>, srt(tareas.filter(onTm)), 'man') : null}
+      {view === 'owner' ? sec('man', <><I n="moon" />{tmLibre ? 'Para mañana (Mary libre)' : 'Para mañana'}</>, srt(tareas.filter(onTm)), 'man') : null}
       {view === 'owner' ? sec('prog', <><I n="cal" />Programadas</>, srt(tareas.filter((x) => x.tipo === 'programada' && ((x.dias_semana && x.dias_semana.length) || x.fecha >= t))), 'prog') : null}
-      {view === 'owner' && !closed ? <div className="muted" style={{ margin: '8px 4px' }}>Cierre del día: pendiente</div> : null}
+      {view === 'owner' && !closed && !libre ? <div className="muted" style={{ margin: '8px 4px' }}>Cierre del día: pendiente</div> : null}
       {!supTop ? supSec() : null}
       {view === 'owner' && closed ? (pendNames.length
         ? <div className="card endo"><I n="alert" c="r" /> Mary cerró el día con {pendNames.length} pendiente{pendNames.length > 1 ? 's' : ''}. Pasan para mañana.</div>
@@ -729,6 +782,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
 
       {sheet ? <NoteSheet key={sheet.edit?.id || 'new'} edit={sheet.edit} owner={view === 'owner'} role={role} myName={myName} tareas={tareas} fotos={fotos}
         onClose={(saved) => { const wasFin = fin; setSheet(null); refresh(); if (wasFin === 'note') setFin(saved && !sheet.edit ? 'again' : finStep.current); }} /> : null}
+      {libreOpen ? <LibreSheet libres={libres} hoy={t} onToggle={marcarLibre} onClose={() => setLibreOpen(false)} /> : null}
       {sup ? <SupSheet insumos={insumos} myName={myName} fin={sup.fin}
         onClose={(ok) => { const f = sup.fin; setSup(null); refresh(); if (f) { if (ok) closeDay(); else setFin('sup'); } }} /> : null}
       {fin && fin !== 'note' ? <FinSheet mode={fin} pendNames={pendNames}
@@ -901,6 +955,29 @@ function NoteSheet({ edit, owner, role, myName, tareas, fotos, onClose }) {
           <button className="btn g" onClick={() => onClose(false)}>Cancelar</button>
           <button className="btn" style={{ flex: 1 }} disabled={busy} onClick={save}>{x ? 'Guardar cambios' : 'Guardar'}</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Días libres de Mary (solo dueños): se tocan; ayer por si se olvidaron de marcarlo ─
+function LibreSheet({ libres, hoy, onToggle, onClose }) {
+  const [y, m, dd] = hoy.split('-').map(Number);
+  const dias = Array.from({ length: 15 }, (_, i) => new Date(y, m - 1, dd - 1 + i));
+  const nom = (d, i) => (i === 0 ? 'Ayer' : i === 1 ? 'Hoy' : i === 2 ? 'Mañana' : d.toLocaleDateString('es-MX', { weekday: 'short' }).replace('.', ''));
+  return (
+    <div className="sheet on" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="rmbox">
+        <div className="big" style={{ marginBottom: 4 }}>Días libres de Mary</div>
+        <div className="muted">Toca los días que no trabaja. Se guarda solo.</div>
+        <div className="eq-dias">
+          {dias.map((d, i) => {
+            const k = fmt(d), on = libres.has(k);
+            return <button key={k} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => { vib(15); onToggle(k, !on); }}><span>{nom(d, i)}</span><b>{d.getDate()}</b><I n={on ? 'coffee' : 'circ'} /></button>;
+          })}
+        </div>
+        <div className="muted">Ese día no se le cargan las tareas que se repiten ni le llegan avisos. Las tareas sueltas las ve cuando vuelve.</div>
+        <button className="btn fdbig" style={{ marginTop: 16 }} onClick={onClose}>Listo</button>
       </div>
     </div>
   );

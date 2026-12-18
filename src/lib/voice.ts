@@ -48,7 +48,7 @@ export function errorKind(err) {
     return 'red';
   if (/abort|timeout|timed out|tardó/i.test(msg) || status === 504) return 'lento';
   if (status === 401 || /jwt|sesi[oó]n (venci|no v[aá]lida)|not authenticated|refresh token/i.test(msg)) return 'sesion';
-  if (code === 'PGRST204' || code === '42703' || /column .* does not exist|could not find the .* column|falta correr el sql/i.test(msg))
+  if (code === 'PGRST204' || code === 'PGRST202' || code === '42703' || /column .* does not exist|could not find the .* column|falta correr el sql/i.test(msg))
     return 'sql';
   if (code === '42501' || status === 403 || /row-level security|permission denied|not allowed|unauthorized/i.test(msg))
     return 'permiso';
