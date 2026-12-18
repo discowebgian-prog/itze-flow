@@ -25,6 +25,7 @@ export const MOV_TIPO = {
   checkin: { icon: 'checkIn', col: 'var(--c-059669)', bg: 'var(--c-ECFDF5)' },
   checkout: { icon: 'checkOut', col: 'var(--c-EA580C)', bg: 'var(--c-FFF7ED)' },
   cobro: { icon: 'money', col: 'var(--c-059669)', bg: 'var(--c-ECFDF5)' },
+  cotizacion: { icon: 'calculator', col: 'var(--c-2563EB)', bg: 'var(--c-EFF6FF)' },
   nota: { icon: 'chat', col: 'var(--c-EA580C)', bg: 'var(--c-FFF7ED)' },
 };
 
@@ -41,6 +42,7 @@ export function movTexto(m) {
     case 'checkin': return { title: `${por} hizo el check-in`, body: quien };
     case 'checkout': return { title: `${por} hizo el check-out`, body: quien };
     case 'nota': return m.nota ? { title: `${por} dejó una nota para el equipo`, body: `${quien}: “${m.nota}”` } : { title: `${por} borró la nota para el equipo`, body: quien };
+    case 'cotizacion': return { title: `${por} hizo una cotización`, body: [m.habitacion, m.nota].filter(Boolean).join(' · ') + fechas + ` · ${plata(m.monto)}` };
     case 'cancelacion': return { title: `${por} canceló una reserva`, body: quien + fechas };
     default: return { title: `${por} cambió una reserva`, body: quien + fechas };
   }

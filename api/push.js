@@ -230,6 +230,9 @@ export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
       const pago = Number(r.pagado) > 0 ? ` · pagó ${plata(r.pagado)} en ${forma}` : ' · sin pago todavía';
       return { target: 'dueno', title: `${por} cargó una reserva`, body: quien + fechas + pago };
     }
+    if (r.tipo === 'cotizacion') {
+      return { target: 'dueno', title: `${por} hizo una cotización`, body: [r.habitacion, r.nota].filter(Boolean).join(' · ') + ` · ${diaCorto(r.fecha_ingreso)} → ${diaCorto(r.fecha_salida)} · ${plata(r.monto)}` };
+    }
     if (r.tipo === 'cobro') return { target: 'dueno', title: `${por} cobró ${plata(r.monto)} en ${forma}`, body: quien };
     if (r.tipo === 'checkin') return { target: 'dueno', title: `${por} hizo el check-in`, body: quien };
     if (r.tipo === 'cancelacion') return { target: 'dueno', title: `${por} canceló una reserva`, body: quien };
