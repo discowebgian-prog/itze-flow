@@ -59,7 +59,7 @@ export function rowToRes(item) {
           grupoTitular: item.grupo_titular === true,
           grupoReservante: item.grupo_reservante || null,
   };
-  // Paso 9: quién la cargó, si es de Mary (propia) y el saldo de las ajenas (sin montos)
+  // Paso 9: quién la cargó, si es de Mary (propia) y qué se sabe del pago en las ajenas
   r.cargadaPor = item.cargada_por || null;
   r.cargadaPorNombre = item.cargada_por_nombre || '';
   // Nota para el equipo: undefined si la columna todavía no existe (así no se manda al guardar)
@@ -68,7 +68,10 @@ export function rowToRes(item) {
   r.extendidaNoches = 'extendida_noches' in item ? Number(item.extendida_noches) || 0 : undefined;
   r.checkoutOriginal = item.checkout_original || null;
   r.propia = item.propia === true;
-  r.saldo = item.saldo === undefined ? undefined : item.saldo === null ? null : Number(item.saldo);
-  r.sinMontos = item.propia === false;
+  // Ajenas (Mary): la base manda los montos solo en las que llegan o entraron hoy. En las hospedadas de antes y en las
+  // de Booking manda nada más si deben algo, sin monto (supabase/equipo_ver_pagado.sql)
+  r.sinMontos = item.propia === false && !('monto' in item);
+  r.ajena = item.propia === false;
+  r.debe = item.debe;
   return r;
 }
