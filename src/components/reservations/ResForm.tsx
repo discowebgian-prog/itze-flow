@@ -58,6 +58,7 @@ export function ResForm({
   personasFijas = false, // con soloDatos: no se cambia cuántos son (eso cambia el precio: va por Editar)
   soloDatos = false, // Equipo (paso 9), reserva que no cargó: solo huésped, documento y acompañantes
   contame = false, // "Contame la reserva": por ahora solo Gian y Marce (dueños)
+  equipo = false, // formulario de Mary: sin notas internas (son solo de los dueños)
   canPrice = true, // Equipo sin permiso "precio": tarifa, descuento y total quedan como el tarifario
 }) {
   const blank = {
@@ -2572,7 +2573,7 @@ export function ResForm({
 
       {!soloDatos && (<>
       {/* 7 · Factura, notas y PIN (opcional) */}
-      <Step num={nums.extras} title="Factura, notas y PIN" note="opcional" done={!!(f.requiresInvoice || (f.notes || '').trim() || (f.notaEquipo || '').trim() || f.pin_acceso)}>
+      <Step num={nums.extras} title={equipo ? 'Factura, nota y PIN' : 'Factura, notas y PIN'} note="opcional" done={!!(f.requiresInvoice || (f.notes || '').trim() || (f.notaEquipo || '').trim() || f.pin_acceso)}>
       {/* ── FACTURA: botón chico; al pedir factura se despliega Empresa (opcional).
              Con nombre de empresa cuenta como Empresa; vacío (persona física) queda Particular ── */}
       <div style={{ marginBottom: f.requiresInvoice ? 8 : 14 }}>
@@ -2634,9 +2635,10 @@ export function ResForm({
             boxSizing: 'border-box',
           }}
         />
-        <div style={{ fontSize: 11.5, color: 'var(--mut)', marginTop: 3 }}>La ve Mary en "Habitaciones de hoy". Las notas internas no.</div>
+        <div style={{ fontSize: 11.5, color: 'var(--mut)', marginTop: 3 }}>{equipo ? 'También la ven Gian y Marce.' : 'La ve Mary en "Habitaciones de hoy". Las notas internas no.'}</div>
       </div>
 
+      {!equipo && (
       <div style={{ marginBottom: 20 }}>
         <label
           style={{
@@ -2670,6 +2672,7 @@ export function ResForm({
             }}
           />
         </div>
+      )}
 
         {/* ── SECCIÓN TTLOCK: PIN DE ACCESO ── */}
         <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginBottom: 12 }}>

@@ -342,6 +342,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     // Extensión de estadía (si a una hospedada se le corrió la salida más tarde)
     const ext = extensionDe(r, p.checkOut);
     const { datosLimpios } = prepRes(ext ? { ...p, ...ext } : p.extendidaNoches === undefined && r.extendidaNoches !== undefined ? { ...p, extendidaNoches: r.extendidaNoches, checkoutOriginal: r.checkoutOriginal } : p);
+    delete datosLimpios.notas; // las notas internas son de los dueños: Mary no las ve ni las pisa al guardar
     let error;
     if (r.propia) ({ error } = await supabase.from('reservas').update({ ...(volverA.current ? soloContacto(datosLimpios) : datosLimpios), modificado_por: myName }).eq('id', r.id));
     else {
@@ -820,7 +821,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
           <Modal key="new" title={form.chain ? `Nueva reserva · ${form.chain.i} de ${form.chain.total} (cambio de habitación)` : 'Nueva reserva'} onClose={() => { setForm(null); avisoCot.cerrar(); }} isMobile={isMobile} tall>
             <ResForm key={form.key} visibleProps={PROPS} prefillProp="hostel" prefillDate={form.initial?.checkIn || t}
               initial={form.initial} initialRooms={form.rooms || null} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
-              fixedSource="Directo-Puerta" canPrice={puede(user, 'precio')}
+              fixedSource="Directo-Puerta" equipo canPrice={puede(user, 'precio')}
               onClose={() => { setForm(null); avisoCot.cerrar(); }}
               onSave={async (p) => {
                 const ok = await guardarReserva(p);
@@ -850,7 +851,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         <AnimatePresence>{editRes && (
           <Modal key="edit" title={editRes.propia && !volverA.current ? 'Editar reserva' : 'Datos del huésped'} onClose={cerrarEdicion} isMobile={isMobile} tall>
             <ResForm key={editRes.id} initial={editRes} onSwitchRoom={(r) => setEditRes(r)} visibleProps={PROPS} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
-              soloDatos={!editRes.propia || !!volverA.current} personasFijas={editRes.propia && !!volverA.current} canPrice={puede(user, 'precio')} fixedSource={editRes.propia ? 'Directo-Puerta' : ''}
+              soloDatos={!editRes.propia || !!volverA.current} personasFijas={editRes.propia && !!volverA.current} equipo canPrice={puede(user, 'precio')} fixedSource={editRes.propia ? 'Directo-Puerta' : ''}
               focusDoc={!!volverA.current} onClose={cerrarEdicion} onSave={guardarEdicion} />
           </Modal>
         )}</AnimatePresence>
