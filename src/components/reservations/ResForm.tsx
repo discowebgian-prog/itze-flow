@@ -1618,7 +1618,6 @@ export function ResForm({
       <IneUploader
         f={f}
         onUploadFrente={(url) => sv('url_ine_frente', url)}
-        onUploadDorso={(url) => sv('url_ine_dorso', url)}
         onScan={applyScan}
       />
 

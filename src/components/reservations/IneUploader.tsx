@@ -7,10 +7,10 @@ import { SCAN, notify, notifyError, humanError } from '../../lib/voice';
 import { Icon, ic } from '../ui/Icon';
 
 // ── RESERVATION FORM ──────────────────────────────────────────────────────────
-// ── CARGADOR DE DOCUMENTO: GUARDA LA FOTO Y LEE LOS DATOS DEL FRENTE ─────────
-export function IneUploader({ f, onUploadFrente, onUploadDorso, onScan }) {
+// ── CARGADOR DE DOCUMENTO: GUARDA LA FOTO Y LEE LOS DATOS ────────────────────
+// Una sola foto (el frente). El dorso se sacó en dic 2026; los que ya estaban guardados se siguen viendo.
+export function IneUploader({ f, onUploadFrente, onScan }) {
   const [loadingF, setLoadingF] = useState(false);
-  const [loadingD, setLoadingD] = useState(false);
   const [scan, setScan] = useState({ status: 'idle', text: '' });
   const lastScan = useRef(0);
   const carga = useRef(''); // la misma para todas las fotos de este formulario
@@ -41,13 +41,13 @@ export function IneUploader({ f, onUploadFrente, onUploadDorso, onScan }) {
     }
   };
 
-  const processFile = async (e, side) => {
+  const processFile = async (e) => {
     const file = e.target.files[0];
     e.target.value = ''; // Permite volver a elegir la misma foto
     if (!file) return;
 
-    side === 'frente' ? setLoadingF(true) : setLoadingD(true);
-    if (side === 'frente') readDocument(file);
+    setLoadingF(true);
+    readDocument(file);
 
     try {
       const img = new Image();
@@ -71,7 +71,7 @@ export function IneUploader({ f, onUploadFrente, onUploadDorso, onScan }) {
 
       canvas.toBlob(async (blob) => {
         try {
-          const fileName = `ine_${side}_${Date.now()}.jpg`;
+          const fileName = `ine_frente_${Date.now()}.jpg`;
           
           const { error } = await supabase.storage
             .from('documentos')
@@ -83,11 +83,11 @@ export function IneUploader({ f, onUploadFrente, onUploadDorso, onScan }) {
             .from('documentos')
             .getPublicUrl(fileName);
 
-          side === 'frente' ? onUploadFrente(publicUrl) : onUploadDorso(publicUrl);
+          onUploadFrente(publicUrl);
         } catch (err) {
-          notifyError(err, `subir la foto del ${side}`);
+          notifyError(err, 'subir la foto del documento');
         } finally {
-          side === 'frente' ? setLoadingF(false) : setLoadingD(false);
+          setLoadingF(false);
         }
       }, 'image/jpeg', 0.7);
 
@@ -96,10 +96,10 @@ export function IneUploader({ f, onUploadFrente, onUploadDorso, onScan }) {
       notify(
         /ilegible/.test(err?.message || '')
           ? 'No se pudo abrir esa foto. Probá sacarla de nuevo.'
-          : humanError(err, `subir la foto del ${side}`),
+          : humanError(err, 'subir la foto del documento'),
         'error'
       );
-      side === 'frente' ? setLoadingF(false) : setLoadingD(false);
+      setLoadingF(false);
     }
   };
 
@@ -110,12 +110,8 @@ export function IneUploader({ f, onUploadFrente, onUploadDorso, onScan }) {
       </div>
       <div style={{ display: 'flex', gap: 10 }}>
         <label style={{ ...camBtn, background: f.url_ine_frente ? 'var(--c-DCFCE7)' : 'var(--acc)', color: f.url_ine_frente ? 'var(--c-15803D)' : '#fff' }}>
-          {loadingF ? SCAN.uploading : f.url_ine_frente ? <>{ic('tick', 16)}Frente listo</> : <>{ic('camera', 17)}Foto frente</>}
-          <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => processFile(e, 'frente')} />
-        </label>
-        <label style={{ ...camBtn, background: f.url_ine_dorso ? 'var(--c-DCFCE7)' : 'var(--acc)', color: f.url_ine_dorso ? 'var(--c-15803D)' : '#fff' }}>
-          {loadingD ? SCAN.uploading : f.url_ine_dorso ? <>{ic('tick', 16)}Dorso listo</> : <>{ic('camera', 17)}Foto dorso</>}
-          <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => processFile(e, 'dorso')} />
+          {loadingF ? SCAN.uploading : f.url_ine_frente ? <>{ic('tick', 16)}Foto lista</> : <>{ic('camera', 17)}Foto del documento</>}
+          <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => processFile(e)} />
         </label>
       </div>
       {scan.status === 'reading' && (
