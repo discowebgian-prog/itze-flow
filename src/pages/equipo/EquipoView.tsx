@@ -829,7 +829,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         )}</AnimatePresence>
         <AnimatePresence>{editRes && (
           <Modal key="edit" title={editRes.propia ? 'Editar reserva' : 'Datos del huésped'} onClose={() => setEditRes(null)} isMobile={isMobile} tall>
-            <ResForm initial={editRes} visibleProps={PROPS} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
+            <ResForm key={editRes.id} initial={editRes} onSwitchRoom={(r) => setEditRes(r)} visibleProps={PROPS} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
               soloDatos={!editRes.propia} canPrice={puede(user, 'precio')} fixedSource={editRes.propia ? 'Directo-Puerta' : ''}
               onClose={() => setEditRes(null)} onSave={guardarEdicion} />
           </Modal>

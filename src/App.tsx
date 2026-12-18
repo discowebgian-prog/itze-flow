@@ -1605,9 +1605,11 @@ export default function AppMejorada() {
           isMobile={isMobile}
         >
           <ResForm
+            key={modal.data.id}
             contame={isAdmin}
             initial={modal.data}
             focusDoc={modal.focusDoc}
+            onSwitchRoom={(r, extra = {}) => setModal({ type: 'edit', data: r, focusDoc: !!extra.focusDoc })}
             visibleProps={visProps}
             onSave={saveRes}
             onClose={() => setModal(null)}
