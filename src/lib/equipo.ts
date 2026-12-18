@@ -8,6 +8,7 @@ import { fmt, addDays } from './dates';
 import { ROOMS } from './constants';
 import { roomTypeOf, nightPrice, BASE_GUESTS } from './rates';
 import { rowToRes } from './resMap';
+import { cargarCierres } from './cierresDb';
 
 export const PROP = 'hostel'; // por ahora una sola propiedad (las tablas ya guardan cuál)
 
@@ -136,6 +137,7 @@ export async function loadEquipo({ conReservas = false } = {}) {
     supabase.rpc('equipo_reservas', { p_desde: prevOf(hoy), p_hasta: mananaStr() }),
     supabase.from('tarifas').select('*'),
     conReservas ? supabase.rpc('equipo_reservas_todas') : Promise.resolve({ data: null }),
+    cargarCierres(), // habitaciones cerradas (Mary solo las ve)
   ]);
   if (t.error) throw t.error;
   const tareas = t.data || [];

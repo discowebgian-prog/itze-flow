@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Badge } from '../components/ui/Badge';
 import { PROPS } from '../lib/constants';
+import { nochesCerradas } from '../lib/cierres';
 import { TODAY, fmt, parseD, addDays, currency } from '../lib/dates';
 import dashboardCss from '../styles/dashboard.css?raw';
 import { LateBadge } from '../components/ui/LateBadge';
@@ -226,7 +227,8 @@ export function Dashboard({
     {
       label: 'Ocupación de hoy',
       val: (() => {
-        const totalRooms = properties.reduce((s, p) => s + (p.rooms || 1), 0);
+        // Las habitaciones cerradas hoy no se pueden vender: no cuentan
+        const totalRooms = properties.reduce((s, p) => s + (p.rooms || 1), 0) - nochesCerradas(reservations, fmt(TODAY), fmt(TODAY)).length;
         return totalRooms > 0 ? Math.round((active.length / totalRooms) * 100) + '%' : '0%';
       })(),
       icon: 'chart',

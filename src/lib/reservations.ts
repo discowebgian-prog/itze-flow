@@ -1,12 +1,15 @@
 /* eslint-disable */
 // @ts-nocheck
 import { parseD, diffDays } from './dates';
+import { cierresEntre, cierreComoConflicto } from './cierres';
 
 // ── OVERLAP ───────────────────────────────────────────────────────────────────
+// Suma también los cierres de la habitación (cerrada: true), que no son reservas pero tampoco se pueden vender.
 export function findConflicts(all, propId, room, ci, co, excludeId) {
   if (!ci || !co || !propId) return [];
   const cid = parseD(ci),
     cod = parseD(co);
+  const cierres = propId === 'hostel' && room ? cierresEntre(room, ci, co).map(cierreComoConflicto) : [];
   return all.filter((r) => {
     // EL NUEVO ESCUDO: Ignora si es la misma reserva, si está cancelada, O si está en la papelera (deleted)
     if (
@@ -18,7 +21,7 @@ export function findConflicts(all, propId, room, ci, co, excludeId) {
       return false;
     if (room && r.room !== room) return false;
     return cid < parseD(r.checkOut) && cod > parseD(r.checkIn);
-  });
+  }).concat(cierres);
 }
 
 // ── TOTAL DE UNA ESTANCIA ─────────────────────────────────────────────────────

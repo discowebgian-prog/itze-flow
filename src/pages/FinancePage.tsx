@@ -10,6 +10,7 @@ import { Egresos } from '../components/Egresos';
 import { supabase } from '../lib/supabase';
 import { isFindeDow, roomTypeOf, nightPrice } from '../lib/rates';
 import { ROOMS } from '../lib/constants';
+import { nochesCerradas } from '../lib/cierres';
 import { AnimatePresence } from 'motion/react';
 import { Backdrop, PopCard, CountUp, Collapse } from '../components/ui/Motion';
 import { InfoTip } from '../components/ui/InfoTip';
@@ -133,6 +134,7 @@ export function FinancePage({ reservations, allRes, properties, user, restoreRes
     const hasta = m.key === fmt(TODAY).slice(0, 7) ? TODAY.getDate() : m.key < fmt(TODAY).slice(0, 7) ? days : 0;
     const disp = Array(7).fill(0), occ = Array(7).fill(0), rev = Array(7).fill(0);
     for (let d = 1; d <= hasta; d++) disp[new Date(yy, mo - 1, d).getDay()] += ROOMS.length;
+    if (hasta) nochesCerradas(reservations, `${m.key}-01`, `${m.key}-${String(hasta).padStart(2, '0')}`).forEach((x) => disp[parseD(x.date).getDay()]--);
     nights.forEach((x) => {
       const w = parseD(x.date).getDay();
       occ[w]++;
@@ -163,6 +165,7 @@ export function FinancePage({ reservations, allRes, properties, user, restoreRes
     const hoy = fmt(TODAY), fin = fmt(addDays(TODAY, 30));
     let fut = 0, futE = 0, futF = 0, dispE = 0, dispF = 0;
     for (let i = 0; i < 30; i++) (isFindeDow(addDays(TODAY, i).getDay()) ? (dispF += ROOMS.length) : (dispE += ROOMS.length));
+    nochesCerradas(reservations, hoy, fmt(addDays(TODAY, 29))).forEach((x) => (isFindeDow(parseD(x.date).getDay()) ? dispF-- : dispE--));
     reservations.forEach((r) => {
       if (r.status === 'cancelada' || !r.checkIn) return;
       const n = diffDays(r.checkIn, r.checkOut);
@@ -465,6 +468,23 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
 
   const totalRooms = properties.reduce((s, p) => s + (p.rooms || 1), 0);
 
+  // Noches cerradas del mes entre los días `a` y `b` (incluidos): no se podían vender, se descuentan de las disponibles
+  const cerradasDe = (key, a, b) => {
+    const s = { all: 0, entre: 0, finde: 0, mat: 0, king: 0, comp: 0, h3: 0, set: new Set() };
+    if (b < a) return s;
+    const dd = (n) => `${key}-${String(n).padStart(2, '0')}`;
+    nochesCerradas(reservations, dd(a), dd(b)).forEach((x) => {
+      s.all++;
+      if (isFindeDow(parseD(x.date).getDay())) s.finde++; else s.entre++;
+      if (x.room === 'P6') s.mat++;
+      else if (x.room === 'P4') s.king++;
+      else if (x.room === 'P3') s.h3++;
+      else if (['P1', 'P2', 'P5'].includes(x.room)) s.comp++;
+      s.set.add(`${x.date}|${x.room}`);
+    });
+    return s;
+  };
+
   // RevPAR de un mes contando solo las noches del 1 al `upToDay`
   const revparFor = (key, upToDay) => {
     const [y, mo] = key.split('-').map(Number);
@@ -483,15 +503,16 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
       else if (['P1', 'P2', 'P5'].includes(n.room)) s.comp += n.rev;
     });
     const div = (a, b) => (b > 0 ? Math.round(a / b) : 0);
+    const c = cerradasDe(key, 1, upToDay);
     return {
       has: s.all > 0,
-      revpar: div(s.all, totalRooms * upToDay),
-      entre: div(s.entre, totalRooms * dEntre),
-      finde: div(s.finde, totalRooms * dFinde),
-      mat: div(s.mat, upToDay),
-      king: div(s.king, upToDay),
-      comp: div(s.comp, 3 * upToDay),
-      h3: div(s.h3, upToDay),
+      revpar: div(s.all, totalRooms * upToDay - c.all),
+      entre: div(s.entre, totalRooms * dEntre - c.entre),
+      finde: div(s.finde, totalRooms * dFinde - c.finde),
+      mat: div(s.mat, upToDay - c.mat),
+      king: div(s.king, upToDay - c.king),
+      comp: div(s.comp, 3 * upToDay - c.comp),
+      h3: div(s.h3, upToDay - c.h3),
     };
   };
 
@@ -507,6 +528,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
       const t = roomTypeOf(room);
       return t ? nightPrice(dateStr, t.id, tarifas).price : 0;
     };
+    const c = cerradasDe(key, 1, upToDay);
     const pos = { all: 0, entre: 0, finde: 0 };
     let missing = false; // alguna noche sin precio en Tarifas
     for (let i = 1; i <= upToDay; i++) {
@@ -514,6 +536,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
       const ds = fmt(d);
       const fin = isFindeDow(d.getDay());
       ROOMS.forEach((r) => {
+        if (c.set.has(`${ds}|${r.id}`)) return; // cerrada: no se podía vender
         const v = priceOf(ds, r.id);
         if (!v) missing = true;
         pos.all += v;
@@ -533,7 +556,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
       pct: missing ? null : pct(got.all, pos.all),
       entre: missing ? null : pct(got.entre, pos.entre),
       finde: missing ? null : pct(got.finde, pos.finde),
-      occ: pct(got.nights, ROOMS.length * upToDay),
+      occ: pct(got.nights, ROOMS.length * upToDay - c.all),
       rate: missing ? null : pct(got.all, got.list),
       earned: Math.round(got.all),
       possible: Math.round(pos.all),
@@ -660,9 +683,13 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
           const isFuture = m.key > currentMonthKey;
           const passedDays = isFuture ? 0 : isCurrent ? TODAY.getDate() : daysInMonth;
           
-          const availableNights = totalRooms * passedDays;
+          // Noches cerradas: hasta hoy y las que faltan del mes
+          const cer = cerradasDe(m.key, 1, passedDays);
+          const cerRest = cerradasDe(m.key, passedDays + 1, daysInMonth);
+          const monthNights = totalRooms * daysInMonth - cer.all - cerRest.all;
+          const availableNights = totalRooms * passedDays - cer.all;
           const occPct = availableNights > 0 ? Math.min(100, Math.round((m.occupiedNights / availableNights) * 100)) : 0;
-          const bookedPct = Math.min(100, Math.round((m.bookedNights / (totalRooms * daysInMonth)) * 100));
+          const bookedPct = monthNights > 0 ? Math.min(100, Math.round((m.bookedNights / monthNights) * 100)) : 0;
           const adr = m.occupiedNights > 0 ? Math.round(m.trueRevenue / m.occupiedNights) : 0;
           // RevPAR (global, por tipo de día y por tipo de habitación) y el del mes anterior en el mismo tramo
           const rp = revparFor(m.key, passedDays);
@@ -687,8 +714,8 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
              const d = new Date(parseInt(yStr), parseInt(mStr) - 1, i).getDay();
              if (isFindeDow(d)) availFinde++; else availEntre++;
           }
-          const availNightsEntre = totalRooms * availEntre;
-          const availNightsFinde = totalRooms * availFinde;
+          const availNightsEntre = totalRooms * availEntre - cer.entre;
+          const availNightsFinde = totalRooms * availFinde - cer.finde;
           const revparEntre = rp.entre;
           const revparFinde = rp.finde;
 
@@ -701,20 +728,21 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
               const d = new Date(parseInt(yStr), parseInt(mStr) - 1, i).getDay();
               if (isFindeDow(d)) restFinde++; else restEntre++;
             }
+            const quedanEntre = restEntre * totalRooms - cerRest.entre;
+            const quedanFinde = restFinde * totalRooms - cerRest.finde;
+            const ritmo = (quedan, hecho, disp) => (disp > 0 ? (quedan * hecho) / disp : 0);
             const extraNights =
-              (restEntre * totalRooms * m.dow.entre.nights) / availNightsEntre +
-              (restFinde * totalRooms * m.dow.finde.nights) / availNightsFinde;
+              ritmo(quedanEntre, m.dow.entre.nights, availNightsEntre) + ritmo(quedanFinde, m.dow.finde.nights, availNightsFinde);
             const extraRevenue =
-              (restEntre * totalRooms * m.dow.entre.revenue) / availNightsEntre +
-              (restFinde * totalRooms * m.dow.finde.revenue) / availNightsFinde;
+              ritmo(quedanEntre, m.dow.entre.revenue, availNightsEntre) + ritmo(quedanFinde, m.dow.finde.revenue, availNightsFinde);
 
             const projectedNights = Math.max(m.bookedNights, m.occupiedNights + extraNights);
-            projectedPct = Math.min(100, Math.round((projectedNights / (totalRooms * daysInMonth)) * 100));
+            projectedPct = monthNights > 0 ? Math.min(100, Math.round((projectedNights / monthNights) * 100)) : 0;
             projectedRevenue = Math.round(Math.max(m.bookedRevenue, m.trueRevenue + extraRevenue));
           }
 
           // Segmentación Tipos de Habitación
-          const aMat = 1 * passedDays, aKing = 1 * passedDays, aComp = 3 * passedDays, aH3 = 1 * passedDays;
+          const aMat = passedDays - cer.mat, aKing = passedDays - cer.king, aComp = 3 * passedDays - cer.comp, aH3 = passedDays - cer.h3;
           const rMat = rp.mat, rKing = rp.king, rComp = rp.comp, rH3 = rp.h3;
           const oMat = aMat > 0 ? Math.min(100, Math.round((m.rooms.matrimonial.nights / aMat)*100)) : 0;
           const oKing = aKing > 0 ? Math.min(100, Math.round((m.rooms.king.nights / aKing)*100)) : 0;
@@ -755,7 +783,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
                 <div style={{ textAlign: 'center', background: 'var(--inset)', padding: '10px 6px', borderRadius: 'var(--r-item)' }}>
                   <div style={{ fontSize: 10, color: 'var(--mut)', fontWeight: 700, textTransform: 'uppercase', marginBottom: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{isCurrent ? 'Ocupación a hoy' : 'Ocupación'}<InfoTip k="ocupacion" /></div>
                   <div style={{ fontWeight: 'var(--w-title)', fontSize: 20, color: isFuture ? 'var(--mut)' : occPct >= 70 ? 'var(--c-10B981)' : occPct >= 40 ? 'var(--c-F59E0B)' : 'var(--red)' }}>{isFuture ? '—' : `${occPct}%`}</div>
-                  <div style={{ fontSize: 9, color: 'var(--mut)', marginTop: 2, fontWeight: 600 }}>Física</div>
+                  <div style={{ fontSize: 9, color: 'var(--mut)', marginTop: 2, fontWeight: 600 }}>{cer.all > 0 ? `Sin contar ${cer.all} ${cer.all === 1 ? 'noche cerrada' : 'noches cerradas'}` : 'Física'}</div>
                 </div>
                 <div title="Tarifa Promedio Diaria" style={{ textAlign: 'center', background: 'var(--inset)', padding: '10px 6px', borderRadius: 'var(--r-item)', cursor: 'help' }}>
                   <div style={{ fontSize: 10, color: 'var(--mut)', fontWeight: 700, textTransform: 'uppercase', marginBottom: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>ADR<InfoTip k="adr" /></div>

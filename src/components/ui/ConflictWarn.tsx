@@ -38,7 +38,7 @@ export function ConflictWarn({ conflicts, properties }) {
               borderTop: '1px solid var(--c-FECACA)',
             }}
           >
-            <b>{r.guestName}</b> · {fmtD(r.checkIn)} → {fmtD(r.checkOut)} ·{' '}
+            <b>{r.guestName}</b> · {fmtD(r.checkIn)} → {r.abierta ? 'hasta nuevo aviso' : fmtD(r.checkOut)} ·{' '}
             {p?.name}
             {r.room ? ` Hab.${r.room}` : ''}
           </div>

@@ -6,12 +6,13 @@ import { TODAY, fmt, addDays, parseD, MONTHS, DAYS } from '../lib/dates';
 import { LateBadge } from '../components/ui/LateBadge';
 import { GroupBadge } from '../components/ui/GroupBadge';
 import { Icon, ic } from '../components/ui/Icon';
+import { finDe } from '../lib/cierres';
 
 const DIA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 // ── TIMELINE MOBILE ───────────────────────────────────────────────────────────
-export function TimelineMobile({ reservations, properties, onClickRes, onAddRes, onQuote, highlightStatus }) {
+export function TimelineMobile({ reservations, properties, onClickRes, onAddRes, onQuote, highlightStatus, cierres = [], onCierre }) {
   const next14 = Array.from({ length: 14 }, (_, i) => addDays(TODAY, i - 1));
   const dayRes = (d) =>
     reservations.filter(
@@ -25,6 +26,8 @@ export function TimelineMobile({ reservations, properties, onClickRes, onAddRes,
       {/* El título, Lista/Timeline, Cotizar y + Reserva los pone Timeline.tsx (antes este encabezado salía repetido) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {next14.map((d) => {
+          const ds = fmt(d);
+          const cerr = cierres.filter((c) => c.desde <= ds && finDe(c) > ds).sort((a, b) => a.habitacion.localeCompare(b.habitacion));
           const dRes = dayRes(d),
             isToday = fmt(d) === fmt(TODAY);
           return (
@@ -39,7 +42,7 @@ export function TimelineMobile({ reservations, properties, onClickRes, onAddRes,
                   display: 'flex',
                   alignItems: 'center',
                   gap: 10,
-                  borderBottom: dRes.length > 0 ? '1px solid var(--line)' : 'none',
+                  borderBottom: dRes.length + cerr.length > 0 ? '1px solid var(--line)' : 'none',
                 }}
               >
                 <div
@@ -67,7 +70,7 @@ export function TimelineMobile({ reservations, properties, onClickRes, onAddRes,
                     <span style={{ fontWeight: 500, color: 'var(--mut)' }}> · {d.getDate()} de {MES[d.getMonth()]}</span>
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--mut)' }}>
-                    {dRes.length === 0 ? 'Libre' : dRes.length === 1 ? '1 reserva' : `${dRes.length} reservas`}
+                    {dRes.length === 0 ? (cerr.length ? 'Sin reservas' : 'Libre') : dRes.length === 1 ? '1 reserva' : `${dRes.length} reservas`}
                   </div>
                 </div>
               </div>
@@ -162,6 +165,14 @@ export function TimelineMobile({ reservations, properties, onClickRes, onAddRes,
                   </div>
                 );
               })}
+              {cerr.map((c) => (
+                <div key={c.id} className="ui-row" style={{ gap: 10, cursor: onCierre ? 'pointer' : 'default' }} onClick={onCierre ? () => onCierre({ cierre: c }) : undefined}>
+                  <div style={{ width: 4, alignSelf: 'stretch', minHeight: 28, borderRadius: 2, background: 'var(--c-9CA3AF)', flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 14.5, color: 'var(--mut)', fontWeight: 600 }}>
+                    {ic('lock', 14)}{c.habitacion} cerrada{c.motivo ? ` · ${c.motivo}` : ''}
+                  </div>
+                </div>
+              ))}
             </div>
           );
         })}
