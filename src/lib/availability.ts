@@ -2,6 +2,7 @@
 // @ts-nocheck
 import { ROOMS } from './constants';
 import { findConflicts, lateHour } from './reservations';
+import { cerradaEn } from './cierres';
 import { fmt, addDays, parseD, DAYS } from './dates';
 
 // ── DISPONIBILIDAD NOCHE POR NOCHE (para Cotizar) ─────────────────────────────
@@ -64,7 +65,10 @@ export function nightAvailability(allRes, checkIn, checkOut, n, rooms = ROOMS) {
     busy[r.id] = nights.filter((d) => findConflicts(allRes, 'hostel', r.id, d, nextDay(d)).length > 0);
   });
   const fullNights = nights.filter((d) => rooms.every((r) => busy[r.id].includes(d)));
-  return { nights, busy, fullNights };
+  // Cerradas alguna de esas noches (mantenimiento, uso propio…): no se dice "ocupada"
+  const closed = {};
+  rooms.forEach((r) => (closed[r.id] = nights.some((d) => !!cerradaEn(r.id, d))));
+  return { nights, busy, fullNights, closed };
 }
 
 // "la habitación 1" · "la habitación 1 y la 4" · "la habitación 1, la 3 y la 4"
@@ -74,7 +78,14 @@ const roomsPhrase = (ids) => {
   if (!rest.length) return first;
   return `${[first, ...rest.slice(0, -1)].join(', ')} y ${rest[rest.length - 1]}`;
 };
-const ocupadas = (ids) => (ids.length === 1 ? 'está ocupada' : 'están ocupadas');
+const ocupadas = (ids, av) =>
+  ids.some((id) => av.closed?.[id])
+    ? ids.length === 1
+      ? 'está cerrada'
+      : 'no están disponibles'
+    : ids.length === 1
+    ? 'está ocupada'
+    : 'están ocupadas';
 
 // "El sáb 28 de nov, la habitación 1 y la 4 están ocupadas." · todas las noches: "La habitación 1 está ocupada."
 // Si no comparten ninguna noche: "La habitación 3 está ocupada. Además están ocupadas la 1 la noche del vie 27 de nov y la 4 la noche del sáb 28 de nov."
@@ -84,8 +95,8 @@ export function busyText(av, roomIds) {
   const common = av.nights.filter((d) => roomIds.every((id) => (av.busy[id] || []).includes(d)));
   if (common.length) {
     // Ocupadas todas las noches: sin repetir "Esos días" (ya lo dice la frase anterior)
-    if (common.length === n) return `${cap(roomsPhrase(roomIds))} ${ocupadas(roomIds)}.`;
-    return `${cap(nightsText(common))}, ${roomsPhrase(roomIds)} ${ocupadas(roomIds)}.`;
+    if (common.length === n) return `${cap(roomsPhrase(roomIds))} ${ocupadas(roomIds, av)}.`;
+    return `${cap(nightsText(common))}, ${roomsPhrase(roomIds)} ${ocupadas(roomIds, av)}.`;
   }
   // Sin una noche en común: primero las ocupadas todas las noches y después, en una frase,
   // las que lo están solo algunas ("Además están ocupadas la 1 las noches del … y la 4 la noche del …")
@@ -104,8 +115,9 @@ export function busyText(av, roomIds) {
     return `${listY(names)} ${nightsText(g.nights)}`;
   });
   const out = [];
-  if (allIds.length) out.push(`${cap(roomsPhrase(allIds))} ${ocupadas(allIds)}.`);
-  if (partTxt.length) out.push(`${allIds.length ? 'Además están ocupadas' : 'Están ocupadas'} ${listY(partTxt)}.`);
+  if (allIds.length) out.push(`${cap(roomsPhrase(allIds))} ${ocupadas(allIds, av)}.`);
+  const verbo = partIds.some((id) => av.closed?.[id]) ? 'no están disponibles' : 'están ocupadas';
+  if (partTxt.length) out.push(`${allIds.length ? `Además ${verbo}` : cap(verbo)} ${listY(partTxt)}.`);
   return out.join(' ');
 }
 
@@ -211,7 +223,7 @@ export function nearestDates(allRes, checkIn, n, guests, today, rooms = ROOMS, h
   });
   const fits = (ci) => {
     const nights = Array.from({ length: n }, (_, i) => fmt(addDays(parseD(ci), i)));
-    const cap = rooms.filter((r) => nights.every((d) => !busy[r.id].has(d))).reduce((s, r) => s + r.maxGuests, 0);
+    const cap = rooms.filter((r) => nights.every((d) => !busy[r.id].has(d) && !cerradaEn(r.id, d))).reduce((s, r) => s + r.maxGuests, 0);
     return cap >= guests;
   };
   let after = null;

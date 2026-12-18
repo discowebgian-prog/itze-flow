@@ -10,7 +10,7 @@ export const GLOSSARY = {
     title: 'Ocupación',
     sub: 'Qué parte de las noches vendiste',
     what: 'De todas las noches que podías vender (cada habitación, cada noche), cuántas se vendieron.',
-    how: 'Noches vendidas ÷ noches disponibles.',
+    how: 'Noches vendidas ÷ noches disponibles. Las noches con la habitación cerrada no cuentan.',
     example:
       'En 30 días, con 6 habitaciones, hay 180 noches para vender. Si vendiste 108, la ocupación es 60%.',
     use: [

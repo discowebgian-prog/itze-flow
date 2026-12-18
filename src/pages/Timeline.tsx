@@ -7,6 +7,7 @@ import { TODAY, fmt, fmtD, addDays, diffDays, parseD, currency, MONTHS, DAYS } f
 import { findConflicts, lateHour } from '../lib/reservations';
 import { oneDay, dayRange, listY } from '../lib/availability';
 import { groupOf } from '../lib/groups';
+import { cierresEntre, finDe } from '../lib/cierres';
 import { ROOM_TYPES, nightPrice } from '../lib/rates';
 import { Icon, ic } from '../components/ui/Icon';
 import { TimelineMobile } from './TimelineMobile';
@@ -76,6 +77,21 @@ function ViewSwitch({ view, setView }) {
   );
 }
 
+// Cerrar habitación: caso poco frecuente, botón discreto debajo del calendario
+const CerrarBtn = ({ onClick }) => (
+  <button
+    className="tap"
+    onClick={onClick}
+    style={{
+      display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, marginTop: 12, padding: '8px 14px', border: 'none',
+      borderRadius: 20, background: 'var(--fill)', color: 'var(--ink-2)', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer',
+    }}
+  >
+    <Icon name="lock" size={15} />
+    Cerrar habitación
+  </button>
+);
+
 export function Timeline({
   reservations,
   properties,
@@ -91,6 +107,8 @@ export function Timeline({
   setOffset,
   highlightStatus,
   tarifas = [],
+  cierres = [], // habitaciones cerradas
+  onCierre, // abre la ventana de cerrar / reabrir
 }) {
   const NCOLS = isMobile ? 45 : 70,
     COL = 60,
@@ -272,7 +290,10 @@ export function Timeline({
           onAddRes={onAddRes}
           onQuote={onQuote}
           highlightStatus={highlightStatus}
+          cierres={cierres}
+          onCierre={onCierre}
         />
+        {onCierre && <CerrarBtn onClick={() => onCierre({ inicio: null })} />}
       </div>
     );
 
@@ -310,10 +331,11 @@ export function Timeline({
     );
   const freeInfo = rows.map((row) => {
     const rs = rowRes(row);
-    const free = !rs.some((r) => r.checkIn < nEnd && r.checkOut > n0);
+    const closed = row.type === 'room' && cierresEntre(row.room.id, n0, nEnd).length > 0;
+    const free = !closed && !rs.some((r) => r.checkIn < nEnd && r.checkOut > n0);
     // Alguien sale esa mañana con late check-out: libre desde esa hora
     const lt = free ? rs.find((r) => r.checkOut === n0 && lateHour(r)) : null;
-    return { free, late: lt ? lateHour(lt) : '' };
+    return { free, closed, late: lt ? lateHour(lt) : '' };
   });
   const freeRows = rows.filter((_, i) => freeInfo[i].free);
   const freeNames = freeRows.map((r) => (r.type === 'room' ? r.room.name : r.prop.name));
@@ -765,6 +787,7 @@ export function Timeline({
           onMouseDown={(e) => {
             e.preventDefault();
             const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            tapRef.current = { x: cx, y: e.clientY, mx: cx };
             setHdrDrag({ startX: cx, startLeft: scrollRef.current ? scrollRef.current.scrollLeft : 0 });
           }}
           onTouchStart={(e) => {
@@ -1022,6 +1045,9 @@ export function Timeline({
                           )}
                         </div>
                       )}
+                      {freeInfo[ri].closed && (
+                        <div className="tl-free-txt" style={{ color: 'var(--mut)' }}>cerrada</div>
+                      )}
                     </div>
                   ) : (
                     <div style={{ position: 'relative', zIndex: 1 }}>
@@ -1135,6 +1161,38 @@ export function Timeline({
                     </div>
                   );
                 })()}
+                {/* Cierres: barra gris rayada. No se arrastra; tocarla abre la ventana para cambiarla o reabrir */}
+                {row.type === 'room' && cierres.filter((c) => c.habitacion === row.room.id).map((c) => {
+                  const ws = fmt(addDays(TODAY, offset));
+                  const a = diffDays(ws, c.desde), b = diffDays(ws, finDe(c));
+                  if (b <= 0 || a >= NCOLS) return null;
+                  const cutL = a < 0, cutR = b > NCOLS;
+                  const pxL = Math.max(0, a) * COL + (cutL ? 0 : COL / 2);
+                  const pxR = Math.min(NCOLS, b) * COL + (cutR ? 0 : COL / 2);
+                  const txt = c.motivo ? `Cerrada · ${c.motivo}` : 'Cerrada';
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className="tl-cierre"
+                      title={txt}
+                      aria-label={`${row.room.name}: ${txt}`}
+                      style={{
+                        left: LABEL + pxL + 2, width: Math.max(8, pxR - pxL - 4), top: 6, height: ROW - 12,
+                        borderRadius: `${cutL ? 0 : 8}px ${cutR ? 0 : 8}px ${cutR ? 0 : 8}px ${cutL ? 0 : 8}px`,
+                        pointerEvents: drag ? 'none' : undefined,
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // Deslizar la grilla con el mouse empezando en la barra no la abre
+                        if (tapRef.current && tapRef.current.mx != null && Math.abs(e.clientX - tapRef.current.mx) > 5) return;
+                        if (onCierre) onCierre({ cierre: c });
+                      }}
+                    >
+                      <span>{ic('lock', 12)}{txt}</span>
+                    </button>
+                  );
+                })}
                 {blocks.map((r) => {
                   const bc = BLOCK_COLORS[r.status] || BLOCK_COLORS.por_llegar;
                   const alerts = getAlerts(r);
@@ -1350,6 +1408,9 @@ export function Timeline({
         </div>
         </div>
       </div>
+      {onCierre && (
+        <CerrarBtn onClick={() => onCierre({ inicio: sel ? { desde: sel.a, hasta: sel.b } : null })} />
+      )}
       <div
         style={{
           marginTop: 14,
@@ -1392,6 +1453,10 @@ export function Timeline({
             {RS[k]?.label || k}
           </div>
         ))}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--ink-2)' }}>
+          <div className="tl-cierre-muestra" />
+          Cerrada
+        </div>
         <span
           style={{
             fontSize: 11,
@@ -1458,7 +1523,7 @@ export function Timeline({
             }}
           >
             <div style={{ fontSize: 13.5, fontWeight: 800 }}>
-              {bad ? <>{ic('warning', 14)}{where} está ocupada</> : moved ? <>{where} · {drag.nights} {drag.nights === 1 ? 'noche' : 'noches'}</> : 'Movela a otro día o habitación'}
+              {bad ? <>{ic('warning', 14)}{where} está {drag.conflicts.some((c) => c.cerrada) ? 'cerrada' : 'ocupada'}</> : moved ? <>{where} · {drag.nights} {drag.nights === 1 ? 'noche' : 'noches'}</> : 'Movela a otro día o habitación'}
             </div>
             <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.85 }}>
               {dayShort(drag.newCheckIn)} → {dayShort(drag.newCheckOut)}
@@ -1695,7 +1760,7 @@ export function Timeline({
                   </div>
                   {dConf.dragConflicts.map((r) => (
                     <div key={r.id} style={{ fontSize: 11, color: 'var(--c-7F1D1D)' }}>
-                      {r.guestName} · {dayShort(r.checkIn)} → {dayShort(r.checkOut)}
+                      {r.guestName} · {dayShort(r.checkIn)} → {r.abierta ? 'hasta nuevo aviso' : dayShort(r.checkOut)}
                     </div>
                   ))}
                 </div>

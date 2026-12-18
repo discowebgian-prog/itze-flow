@@ -6,6 +6,7 @@
 // esas noches y las acciones (Ya lo vimos, No nos interesa, Buscar ahora).
 import { supabase } from './supabase';
 import { ROOMS } from './constants';
+import { nochesCerradas } from './cierres';
 import { TODAY, fmt, addDays, parseD, diffDays } from './dates';
 
 // Días antes del evento en que conviene empezar a prepararse.
@@ -48,7 +49,8 @@ export function reservadoPct(reservations, e) {
       if (d >= desde && d <= hasta) occ++;
     }
   });
-  return Math.min(100, Math.round((occ / (ROOMS.length * n)) * 100));
+  const disp = ROOMS.length * n - nochesCerradas(reservations, desde, hasta).length;
+  return disp > 0 ? Math.min(100, Math.round((occ / disp) * 100)) : 0;
 }
 
 // Período sugerido para Tarifas: desde la noche anterior al evento hasta la noche de su último día

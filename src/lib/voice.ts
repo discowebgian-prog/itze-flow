@@ -4,6 +4,7 @@ import { COUNTRIES, findCountry } from './constants';
 import { currency, fmt, addDays, parseD } from './dates';
 import { groupName } from './groups';
 import { dayNum, mes, dayRange, listY } from './availability';
+import { cerradaEn } from './cierres';
 
 // ── LA VOZ DE FLOW ────────────────────────────────────────────────────────────
 // Todo lo que la app le dice al equipo, en un solo lugar, para que hable siempre igual.
@@ -177,6 +178,15 @@ export const SAVED = {
   eliminada: (n) => (n > 1 ? `Grupo eliminado · ${n} habitaciones a la papelera` : 'Reserva enviada a la papelera'),
 };
 
+// ── CERRAR HABITACIÓN ─────────────────────────────────────────────────────────
+export const CIERRE = {
+  cerrada: (rooms) => `${roomsText(rooms)} ${rooms.length > 1 ? 'quedaron cerradas' : 'quedó cerrada'}. Acordate de cerrarla${rooms.length > 1 ? 's' : ''} también en Booking.`,
+  cambiada: (room) => `Cambios guardados · cierre de ${room}`,
+  reabierta: (room) => `${room} reabierta. Acordate de abrirla también en Booking.`,
+  borrada: (room) => `Cierre de ${room} borrado`,
+  yaCerrada: 'Esa habitación ya está cerrada en parte de esas fechas. Elegí otras.',
+};
+
 // ── NO GRATO ──────────────────────────────────────────────────────────────────
 // "Lo marcó Gian el 9 dic 2026" (con lo que haya: sin nombre o sin fecha, lo que falte no se dice)
 export const noGratoQuien = (por, fecha) => {
@@ -248,7 +258,7 @@ export const CONTAME = {
   askDates: '¿Qué fechas?',
   askPeople: '¿Cuántas personas?',
   askRoom: '¿Qué habitación? Estas están libres:',
-  roomBusy: (room) => `${room} está ocupada esas fechas. Estas están libres:`,
+  roomBusy: (room, cerrada = false) => `${room} está ${cerrada ? 'cerrada' : 'ocupada'} esas fechas. Estas están libres:`,
   noRoom: (n) => `No queda ninguna habitación libre para ${n === 1 ? '1 persona' : `${n} personas`} esas fechas.`,
   askPaid: '¿Pagaron algo?',
   askStatus: '¿Ya están en el hostel?',
@@ -442,6 +452,7 @@ export function afterCheckOut(list, after, now = nowMerida()) {
   if (!rooms.length) return [`${whoOf(l[0]) || 'El huésped'} ya hizo check-out`, owe].filter(Boolean).join(' · ');
   if (rooms.length > 1) return [`${roomsText(rooms)} quedaron libres`, owe].filter(Boolean).join(' · ');
   const r = l[0];
+  if (cerradaEn(r.room, today)) return [`${r.room} ya está vacía y queda cerrada esta noche`, owe].filter(Boolean).join(' · ');
   const next = after
     .filter((x) => live(x) && x.id !== r.id && x.room === r.room && x.propertyId === r.propertyId && x.status === 'por_llegar' && x.checkIn >= today)
     .sort((a, b) => a.checkIn.localeCompare(b.checkIn))[0];

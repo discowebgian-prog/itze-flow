@@ -35,6 +35,8 @@ import { EquipoView } from './pages/equipo/EquipoView';
 import { prepRes } from './lib/resDb';
 import { useMovimientos } from './lib/movimientos';
 import { rowToRes } from './lib/resMap';
+import { cargarCierres, useCierres } from './lib/cierresDb';
+import { CierreForm } from './components/CierreForm';
 
 
 // ── APP ───────────────────────────────────────────────────────────────────────
@@ -48,6 +50,9 @@ export default function AppMejorada() {
   const [tarifas, setTarifas] = useState([]);
   const [tarifasOk, setTarifasOk] = useState(false);
   const [tarifasLoading, setTarifasLoading] = useState(true);
+  // Habitaciones cerradas: al cambiar la lista se redibuja todo (la disponibilidad las lee de lib/cierres)
+  const cierres = useCierres();
+  const [cierreModal, setCierreModal] = useState(null); // { cierre } para editar · { inicio } para uno nuevo
   const [tab, setTab] = useState('dashboard');
   const [highlightStatus, setHighlightStatus] = useState(null);
   const winW = useW();
@@ -213,6 +218,7 @@ export default function AppMejorada() {
     fetchReservas();
     fetchDecisiones();
     fetchTarifas();
+    cargarCierres();
 
     // Aviso de lo que hizo la otra persona ("Marce hizo el check-in de Ana López (P2)").
     // Se juntan los cambios que llegan seguidos (un grupo son varias filas) y sale un solo cartelito.
@@ -272,6 +278,11 @@ export default function AppMejorada() {
         { event: '*', schema: 'public', table: 'tarifas' },
         () => fetchTarifas()
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'habitaciones_cerradas' },
+        () => cargarCierres()
+      )
       .subscribe();
 
     const handleVisibility = () => {
@@ -279,6 +290,7 @@ export default function AppMejorada() {
         fetchReservas();
         fetchDecisiones();
         fetchTarifas();
+        cargarCierres();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -287,6 +299,7 @@ export default function AppMejorada() {
       fetchReservas();
       fetchDecisiones();
       fetchTarifas();
+      cargarCierres();
     };
     window.addEventListener('online', handleOnline);
 
@@ -1251,6 +1264,8 @@ export default function AppMejorada() {
               offset={calOffset}
               setOffset={setCalOffset}
               highlightStatus={highlightStatus}
+              cierres={cierres}
+              onCierre={setCierreModal}
               tarifas={tarifas}
             />
           )}
@@ -1525,6 +1540,11 @@ export default function AppMejorada() {
             </div>
           </PopCard>
         </Backdrop>
+      )}</AnimatePresence>
+      <AnimatePresence>{cierreModal && (
+        <Modal key="cierre" title={cierreModal.cierre ? 'Habitación cerrada' : 'Cerrar habitación'} icon="lock" onClose={() => setCierreModal(null)} isMobile={isMobile}>
+          <CierreForm cierre={cierreModal.cierre} inicio={cierreModal.inicio} allRes={res} who={who} onClose={() => setCierreModal(null)} />
+        </Modal>
       )}</AnimatePresence>
       <AnimatePresence>{quoterOpen && (
         <Modal key="quoter" title="Cotizar" icon="calculator" onClose={() => setQuoterOpen(false)} isMobile={isMobile} tall>

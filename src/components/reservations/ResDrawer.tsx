@@ -742,7 +742,8 @@ export function ResDrawer({
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 10 }}>
                   {ROOMS.map((r) => {
                     const taken = mine.has(r.id);
-                    const busy = !taken && findConflicts(allRes, 'hostel', r.id, res.checkIn, res.checkOut, null).length > 0;
+                    const choques = taken ? [] : findConflicts(allRes, 'hostel', r.id, res.checkIn, res.checkOut, null);
+                    const busy = choques.length > 0;
                     const off = taken || busy;
                     const on = addRoom === r.id;
                     return (
@@ -770,7 +771,7 @@ export function ResDrawer({
                         {on ? '✓ ' : ''}
                         {r.id}
                         <div style={{ fontSize: 10, fontWeight: 600 }}>
-                          {taken ? 'En el grupo' : busy ? 'Ocupada' : `hasta ${r.maxGuests}`}
+                          {taken ? 'En el grupo' : busy ? (choques.some((c) => c.cerrada) ? 'Cerrada' : 'Ocupada') : `hasta ${r.maxGuests}`}
                         </div>
                       </button>
                     );
