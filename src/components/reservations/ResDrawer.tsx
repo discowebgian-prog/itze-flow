@@ -253,7 +253,7 @@ export function ResDrawer({
   // Plata del grupo: las habitaciones canceladas no cuentan
   const vivas = members.filter((m) => m.status !== 'cancelada');
   const enGrupo = inGroup && vivas.length > 1 && res.status !== 'cancelada';
-  // Mary en un grupo que no cargó ella: conoce el saldo de cada habitación, no los montos
+  // Alguna habitación sin montos a la vista (Mary: Booking o ya finalizada)
   const sinTotales = vivas.some((m) => m.sinMontos);
   const toCheckIn = members.filter((m) => m.status === 'por_llegar');
   const toCheckOut = members.filter((m) => m.status === 'hospedado');
@@ -934,7 +934,7 @@ export function ResDrawer({
             >
               <span style={{ fontSize: 12.5, fontWeight: 800, color: LATE_COLORS.txt }}>
                 {ic('clock')}Late check-out {lateHour(res)}
-                {!res.sinMontos && (
+                {!res.ajena && (
                   <span style={{ fontWeight: 600 }}>
                     {' · '}
                     {lateCostOf(res) > 0 ? currency(lateCostOf(res)) : 'Cortesía'}
@@ -1782,7 +1782,7 @@ function CobroBox({ titulo, habitaciones, formaInicial, pmLabel, onSave, onClose
   // La del titular primero: ahí va el redondeo
   const deben = [...habitaciones].sort((a, b) => (b.grupoTitular ? 1 : 0) - (a.grupoTitular ? 1 : 0)).filter((m) => deudaDe(m) > 0);
   const saldo = Math.round(deben.reduce((s, m) => s + deudaDe(m), 0) * 100) / 100;
-  // Mary no ve los montos de las que no cargó: no sabe si ya pagaron algo, así que cobra el saldo
+  // Si no se conocen los montos (Mary, sin equipo_ver_pagado.sql), se cobra el saldo
   const sinPagos = habitaciones.every((m) => !m.sinMontos && !(Number(m.paid) > 0));
   const formas = Object.entries(pmLabel).filter(([k]) => k !== 'vcc' && k !== 'booking');
   const [modo, setModo] = useState('todo'); // 'todo' | 'mitad' | 'otro'
