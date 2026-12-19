@@ -54,6 +54,7 @@ export function ResForm({
   onSwitchRoom = null, // grupo, al editar: pasar a otra habitación del mismo grupo (reserva, { focusDoc })
   tarifas = [],
   initialRooms = null, // desde Cotizar: [{ room, guests }] → con 2 o más arranca como grupo
+  desdeCotizar = false, // fechas y habitación ya elegidas: baja solo hasta lo primero que falta completar
   fixedSource = '', // Equipo (paso 9): canal fijo ('Directo-Puerta'); solo se muestra ese
   personasFijas = false, // con soloDatos: no se cambia cuántos son (eso cambia el precio: va por Editar)
   soloDatos = false, // Equipo (paso 9), reserva que no cargó: solo huésped, documento y acompañantes
@@ -927,6 +928,13 @@ export function ResForm({
     const t = glowStep === 'canal' ? setTimeout(showCanal, 250) : setTimeout(() => scrollToStep(guestRef), 350);
     return () => clearTimeout(t);
   }, [glowStep]);
+  // Desde Cotizar: espera a que suba la ventana y va a lo que falta (dónde duerme el titular si es grupo,
+  // Estado y canal, o Huésped si el estado y el canal ya vienen puestos)
+  useEffect(() => {
+    if (!desdeCotizar || !isNew) return;
+    const t = setTimeout(() => scrollToStep(stage === 1 ? roomRef : stage === 2 ? canalRef : guestRef), 450);
+    return () => clearTimeout(t);
+  }, []);
 
   // Qué paso está resuelto (✓ verde): ayuda a no pasar nada por alto
   const ratesOk = multiOn
@@ -1608,7 +1616,7 @@ export function ResForm({
       )}
       {/* Esperando estado y canal: lugar vacío debajo para que Habitación pueda quedar arriba y Estado y canal
           entero (en iPhone la barra de Safari tapa el final de la hoja). Se va al aparecer el resto. */}
-      {stage === 2 && <div aria-hidden style={{ height: '45vh' }} />}
+      {(stage === 2 || (desdeCotizar && stage === 1)) && <div aria-hidden style={{ height: '45vh' }} />}
 
       {/* 4 en adelante: aparece al tocar el canal */}
       {stage >= 3 && (

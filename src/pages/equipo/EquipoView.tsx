@@ -819,7 +819,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         )}</AnimatePresence>
         <AnimatePresence>{form && (
           <Modal key="new" title={form.chain ? `Nueva reserva · ${form.chain.i} de ${form.chain.total} (cambio de habitación)` : 'Nueva reserva'} onClose={() => { setForm(null); avisoCot.cerrar(); }} isMobile={isMobile} tall>
-            <ResForm key={form.key} visibleProps={PROPS} prefillProp="hostel" prefillDate={form.initial?.checkIn || t}
+            <ResForm desdeCotizar={!!form.initial} key={form.key} visibleProps={PROPS} prefillProp="hostel" prefillDate={form.initial?.checkIn || t}
               initial={form.initial} initialRooms={form.rooms || null} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
               fixedSource="Directo-Puerta" equipo canPrice={puede(user, 'precio')}
               onClose={() => { setForm(null); avisoCot.cerrar(); }}
