@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { ROOMS, ROOM_DESC, ROOM_BEDS } from '../lib/constants';
-import { roomTypeOf, quoteStay, spreadKids, companionsWithKids } from '../lib/rates';
+import { roomTypeOf, quoteStay, spreadKids, companionsWithKids, sinCargoText, REGLA_ADICIONALES } from '../lib/rates';
 import { findConflicts } from '../lib/reservations';
 import { useCierres } from '../lib/cierresDb';
 import { TODAY, fmt, addDays, parseD, diffDays, currency, DAYS } from '../lib/dates';
@@ -57,7 +57,7 @@ export const HOSTEL_CAPACITY = ROOMS.reduce((s, r) => s + r.maxGuests, 0);
 
 // Texto para WhatsApp: termina en los precios (la charla sigue según venga)
 // items con nightsLabel (cambio de habitación): "• Habitación con … (3 personas), las noches del vie 27 y sáb 28 de nov: $X"
-export function quoteMessage({ checkIn, checkOut, guests, items, total, kidsFree = 0 }) {
+export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo = null }) {
   const n = diffDays(checkIn, checkOut);
   // Sin saludo: es un insert en una charla que ya empezó
   const lines = [`Para ${personas(guests)}, ${entradaSalida(checkIn, checkOut)} (${noches(n)}):`];
@@ -76,7 +76,8 @@ export function quoteMessage({ checkIn, checkOut, guests, items, total, kidsFree
         : `• ${count} habitaciones con ${it.desc} (${personas(it.guests)} c/u)${it.nightsLabel ? `, ${it.nightsLabel}` : ''}: ${msgMoney(it.total)} c/u`
     )
   );
-  if (kidsFree > 0) lines.push(kidsFree === 1 ? 'Incluye 1 menor sin cargo.' : `Incluye ${kidsFree} menores sin cargo.`);
+  const gratis = sinCargoText(sinCargo || {});
+  if (gratis) lines.push(`Incluye ${gratis}.`);
   if (items.length > 1 || guests > 1) {
     lines.push(`Total: ${msgMoney(total)}${guests > 1 ? ` (${msgMoney(total / guests)} por persona)` : ''}`);
     lines.push(`Promedio por persona por noche: ${msgMoney(total / guests / n)}`);
@@ -238,10 +239,16 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
         ...plan.segs.map((sg) => mkItem(sg.room, plan.moving, sg.from, sg.to, nightsText(sg.nights), kidsFixed[plan.fixed.length])),
       ]
     : distRooms.map((r, i) => mkItem(r.id, distFree[r.id], checkIn, checkOut, '', kidsFixed[i]));
-  // Menores sin cargo (los que se mudan cuentan una vez)
-  const kidsFree = items
+  // Personas sin cargo, menores y adicionales (los que se mudan cuentan una vez)
+  const sinCargo = items
     .filter((it, i) => !(planActive && i > plan.fixed.length))
-    .reduce((s, it) => s + (it.q && !it.q.missing ? it.q.bonusGuests || 0 : 0), 0);
+    .reduce(
+      (s, it) =>
+        it.q && !it.q.missing
+          ? { menores: s.menores + it.q.bonus.menores, adicionales: s.adicionales + it.q.bonus.adicionales }
+          : s,
+      { menores: 0, adicionales: 0 }
+    );
   const missingPrice = items.some((it) => it.total === null);
   const total = items.reduce((s, it) => s + (it.total || 0), 0);
   const done = n > 0 && (planActive || left === 0) && items.length > 0 && !missingPrice;
@@ -389,7 +396,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
       noAlcanza = `${share ? 'Compartiendo cama' : 'Con cada uno en su cama'}${sofa === false ? ' y sin usar el sofá cama' : ''} no alcanzan las habitaciones libres.`;
     }
   }
-  const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total, kidsFree }) : '';
+  const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total, sinCargo }) : '';
   const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
   const setRoomGuests = (id, g) => {
@@ -625,7 +632,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                 {chicos > 0 && ` y ${chicos === 1 ? '1 menor' : `${chicos} menores`}`}
               </div>
               <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 2, lineHeight: 1.4 }}>
-                De 7 años en adelante cuentan como adultos. Hasta 2 menores no pagan persona extra.
+                {REGLA_ADICIONALES}
               </div>
             </div>
           )}
@@ -998,7 +1005,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                         {it.q.lines.map((l) => `${l.count} × ${currency(l.price)}`).join(' + ')}
                         {it.q.paidGuests > 0 &&
                           ` + ${it.q.paidGuests === 1 ? '1 persona extra' : `${it.q.paidGuests} personas extra`} ${currency(it.q.extraTotal)}`}
-                        {it.q.bonusGuests > 0 && ` · ${it.q.bonusGuests === 1 ? '1 menor sin cargo' : `${it.q.bonusGuests} menores sin cargo`}`}
+                        {it.q.bonusGuests > 0 && ` · ${sinCargoText(it.q.bonus)}`}
                       </div>
                     )}
                   </div>

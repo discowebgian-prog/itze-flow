@@ -2,6 +2,7 @@
 // @ts-nocheck
 import { useState } from 'react';
 import { currency } from '../../lib/dates';
+import { sinCargoText } from '../../lib/rates';
 import { ic } from '../ui/Icon';
 
 // ── DESGLOSE DEL COTIZADOR ────────────────────────────────────────────────────
@@ -56,12 +57,13 @@ export function QuoteInfo({ q, matches, onUse }) {
         {noches(q.nights)} = <b>{currency(q.base)}</b>
         {q.varied && <span style={{ color: 'var(--mut)' }}> · promedio {money(q.avg)}/noche</span>}
       </div>
-      {q.extraGuests > 0 && (
+      {q.paidGuests > 0 && (
         <div>
-          + {q.extraGuests === 1 ? '1 persona extra' : `${q.extraGuests} personas extra`}: {q.nights} × {money(q.extraAvg)}
-          {q.extraGuests > 1 ? ` × ${q.extraGuests}` : ''} = <b>{currency(q.extraTotal)}</b>
+          + {q.paidGuests === 1 ? '1 persona extra' : `${q.paidGuests} personas extra`}: {q.nights} × {money(q.extraAvg)}
+          {q.paidGuests > 1 ? ` × ${q.paidGuests}` : ''} = <b>{currency(q.extraTotal)}</b>
         </div>
       )}
+      {q.bonusGuests > 0 && <div style={{ color: 'var(--mut)' }}>{sinCargoText(q.bonus)}</div>}
     </div>
   );
 }
@@ -104,11 +106,12 @@ function CustomRate({ q, onUse, noches }) {
                   {l.dayLabel ? ` · ${l.dayLabel}` : ''}
                 </div>
               ))}
-              {q.extraGuests > 0 && (
+              {q.paidGuests > 0 && (
                 <div>
-                  + {q.extraGuests === 1 ? '1 persona extra' : `${q.extraGuests} personas extra`}: {currency(q.extraTotal)}
+                  + {q.paidGuests === 1 ? '1 persona extra' : `${q.paidGuests} personas extra`}: {currency(q.extraTotal)}
                 </div>
               )}
+              {q.bonusGuests > 0 && <div>{sinCargoText(q.bonus)}</div>}
             </div>
           )}
         </div>

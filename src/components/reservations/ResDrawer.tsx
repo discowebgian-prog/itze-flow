@@ -16,7 +16,7 @@ import { lateHour, lateCostOf, findConflicts, calcStayTotal, isFreeStay } from '
 import { freeStayText, noGratoQuien } from '../../lib/voice';
 import { groupOf, groupTitular, groupName, hasOwnContact, repartirCobro } from '../../lib/groups';
 import { GROUP_COLORS } from '../ui/GroupBadge';
-import { quoteRoom, pricingMatches } from '../../lib/rates';
+import { quoteRoom, pricingMatches, bonusOf, sinCargoText } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
 import { PedirFactura } from './PedirFactura';
 import { cobraBooking, bookingPayout, payoutText } from '../../lib/booking';
@@ -216,11 +216,16 @@ export function ResDrawer({
   }, [res?.id]);
   const addNights = diffDays(res.checkIn, res.checkOut);
   const addMax = (ROOMS.find((r) => r.id === addRoom) || {}).maxGuests || 6;
+  // Regla de adicionales (todavía sin edades: los menores se marcan después con Editar)
+  const addBonus = bonusOf(addGuests, null);
   const addPricing = {
     ratePerNight: addRate,
     discountType: 'ninguno',
     discountValue: 0,
-    additionals: Array.from({ length: Math.max(0, addGuests - 2) }, () => ({ ratePerNight: Number(addExtra) || 0, bonificada: false })),
+    additionals: Array.from({ length: Math.max(0, addGuests - 2) }, (_, i) => ({
+      ratePerNight: Number(addExtra) || 0,
+      bonificada: i >= addGuests - 2 - addBonus.total,
+    })),
   };
   const addTotal = calcStayTotal(addPricing, addNights, 0);
   // Cotizador: tarifa y adicional del tarifario hasta que se escriben a mano
@@ -813,6 +818,7 @@ export function ResDrawer({
                         />
                         <div style={{ fontSize: 11, color: 'var(--c-6B7280)', marginTop: 4, marginBottom: 8 }}>
                           {addGuests - 2 === 1 ? '1 persona extra' : `${addGuests - 2} personas extra`} (la tarifa incluye 2)
+                          {addBonus.total > 0 ? ` · ${sinCargoText(addBonus)}` : ''}
                         </div>
                       </>
                     )}
