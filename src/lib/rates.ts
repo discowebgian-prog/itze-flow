@@ -24,7 +24,7 @@ export const BASE_GUESTS = 2;
 // Hasta 2 menores de 0 a 6 no pagan la persona extra (desde la 3.ª). Nunca se bonifican más personas
 // que las extra. Otras bonificaciones: a mano, como excepción ("Bonif." en el formulario).
 export const EDADES = [
-  { id: '', label: 'Adulto o 7+ años' },
+  { id: '', label: 'Adulto', nota: '(o 7+ años)' },
   { id: 'chico', label: '0 a 6 años' },
 ];
 export const kidsOf = (companions = []) => ({
