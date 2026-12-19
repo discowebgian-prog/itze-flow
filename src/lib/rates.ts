@@ -18,11 +18,16 @@ export const ROOM_TYPES = [
 // La tarifa por noche es para 2 personas
 export const BASE_GUESTS = 2;
 
-// ── MENORES (política acordada con Gian el 11 dic 2026, simplificada el 18 dic 2026) ──
-// Un acompañante puede marcarse con `edad` = 'chico' (0 a 6 años inclusive). De 7 años en adelante
-// cuentan como adultos (las reservas viejas pueden traer 'grande': se lee como adulto).
-// Hasta 2 menores de 0 a 6 no pagan la persona extra (desde la 3.ª). Nunca se bonifican más personas
-// que las extra. Otras bonificaciones: a mano, como excepción ("Bonif." en el formulario).
+// ── MENORES Y ADICIONALES (regla de Gian, 19 dic 2026) ──
+// Por habitación, sobre las personas extra (desde la 3.ª):
+//  · de 0 a 6 años (inclusive) no pagan;
+//  · con 2 o más adicionales de 7 años o más (adultos incluidos), uno va sin cargo;
+//  · tope: 2 personas sin cargo en total, sumando las dos cosas (también si son todos menores de 0 a 6).
+// Un acompañante puede marcarse con `edad` = 'chico' (0 a 6). Sin marca, o el viejo 'grande' = 7 o más.
+// Otras bonificaciones: a mano, como excepción ("Bonif." en el formulario).
+export const MAX_SIN_CARGO = 2;
+export const REGLA_ADICIONALES =
+  'De 0 a 6 años no pagan. Con 2 o más adicionales de 7 años o más, uno va sin cargo. Máximo 2 personas sin cargo por habitación.';
 export const EDADES = [
   { id: '', label: 'Adulto', nota: '(o 7+ años)' },
   { id: 'chico', label: '0 a 6 años' },
@@ -30,22 +35,44 @@ export const EDADES = [
 export const kidsOf = (companions = []) => ({
   chicos: (companions || []).filter((c) => c && c.edad === 'chico').length,
 });
-// Cuántas personas extra no pagan en una habitación con esos menores
-export function kidsBonus(guests, kids) {
+// Cuántas personas extra no pagan en una habitación: { menores, adicionales, total }
+export function bonusOf(guests, kids) {
   const extra = Math.max(0, (Number(guests) || 1) - BASE_GUESTS);
-  return Math.min(extra, Number(kids?.chicos) || 0, 2);
+  const chicos = Math.min(extra, Number(kids?.chicos) || 0); // los menores ocupan primero los lugares extra
+  const menores = Math.min(chicos, MAX_SIN_CARGO);
+  const adicionales = Math.min(extra - chicos >= 2 ? 1 : 0, MAX_SIN_CARGO - menores);
+  return { menores, adicionales, total: menores + adicionales };
 }
-// Reparte los menores entre varias habitaciones ([{ guests }]): primero en los lugares extra
-// (desde la 3.ª persona de cada una); después en el resto, dejando al menos un adulto.
+// "1 menor y 1 adicional sin cargo" ('' si no hay ninguno)
+export function sinCargoText({ menores = 0, adicionales = 0 } = {}) {
+  const t = [];
+  if (menores) t.push(menores === 1 ? '1 menor' : `${menores} menores`);
+  if (adicionales) t.push(adicionales === 1 ? '1 adicional' : `${adicionales} adicionales`);
+  return t.length ? `${t.join(' y ')} sin cargo` : '';
+}
+// Reparte los menores entre varias habitaciones ([{ guests }]), dejando al menos un adulto en cada una:
+// de la forma que deja más personas sin cargo; si da igual, completa primero las primeras habitaciones.
 export function spreadKids(rooms = [], kids) {
-  let ch = Number(kids?.chicos) || 0;
-  const out = rooms.map(() => ({ chicos: 0 }));
-  const put = (i, slots) => {
-    for (; slots > 0 && ch > 0; slots--) (out[i].chicos++, ch--);
+  const ch = Math.max(0, Number(kids?.chicos) || 0);
+  const maxOf = (r) => Math.max(0, (Number(r.guests) || 1) - 1);
+  const room = rooms.map(maxOf);
+  // best(i, k): mejor reparto de k menores desde la habitación i → { bonus, list }
+  const memo = {};
+  const best = (i, k) => {
+    if (i === rooms.length) return { bonus: 0, list: [] };
+    const key = `${i}|${k}`;
+    if (memo[key]) return memo[key];
+    const after = room.slice(i + 1).reduce((s, v) => s + v, 0);
+    let top = null;
+    for (let x = Math.min(k, room[i]); x >= Math.max(0, k - after); x--) {
+      const rest = best(i + 1, k - x);
+      const bonus = bonusOf(rooms[i].guests, { chicos: x }).total + rest.bonus;
+      if (!top || bonus > top.bonus) top = { bonus, list: [x, ...rest.list] };
+    }
+    return (memo[key] = top);
   };
-  rooms.forEach((r, i) => put(i, Math.max(0, (Number(r.guests) || 1) - BASE_GUESTS)));
-  rooms.forEach((r, i) => put(i, Math.min(1, Math.max(0, (Number(r.guests) || 1) - 1))));
-  return out;
+  const total = Math.min(ch, room.reduce((s, v) => s + v, 0));
+  return best(0, total).list.map((chicos) => ({ chicos }));
 }
 // Acompañantes en blanco con la edad marcada (adultos primero, después los menores)
 export function companionsWithKids(guests, kids) {
@@ -124,6 +151,7 @@ export function overlapsOf(period, periods = []) {
 //   extraAvg: adicional por persona por noche (promedio) · extraGuests: personas extra
 //   extraTotal · total · varied: true si las noches tienen precios distintos
 // kids (opcional): { chicos } en esa habitación → bonusGuests = personas extra que no pagan
+// (bonus: cuántas son menores y cuántas adicionales de 7 o más)
 export function quoteStay(checkIn, checkOut, typeId, guests = 1, periods = [], kids = null) {
   const n = checkIn && checkOut ? diffDays(checkIn, checkOut) : 0;
   const type = ROOM_TYPES.find((t) => t.id === typeId);
@@ -158,7 +186,8 @@ export function quoteStay(checkIn, checkOut, typeId, guests = 1, periods = [], k
   const base = nightsArr.reduce((s, x) => s + x.price, 0);
   const extraSum = type.extra ? nightsArr.reduce((s, x) => s + x.extra, 0) : 0;
   const extraGuests = type.extra ? Math.max(0, (Number(guests) || 1) - BASE_GUESTS) : 0;
-  const bonusGuests = type.extra ? kidsBonus(guests, kids) : 0;
+  const bonus = type.extra ? bonusOf(guests, kids) : { menores: 0, adicionales: 0, total: 0 };
+  const bonusGuests = bonus.total;
   const paidGuests = extraGuests - bonusGuests;
   const round2 = (v) => Math.round(v * 100) / 100;
   return {
@@ -169,6 +198,7 @@ export function quoteStay(checkIn, checkOut, typeId, guests = 1, periods = [], k
     avg: round2(base / n),
     extraAvg: round2(extraSum / n),
     extraGuests,
+    bonus,
     bonusGuests,
     paidGuests,
     extraTotal: extraSum * paidGuests,
@@ -186,7 +216,7 @@ export const quoteRoom = (roomId, checkIn, checkOut, guests, periods, kids = nul
 const near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.01;
 
 // ¿La tarifa y los adicionales cargados son los del tarifario?
-// (tantos bonificados como diga la política de menores; los demás con el adicional del tarifario;
+// (tantos bonificados como diga la regla de menores y adicionales; los demás con el adicional del tarifario;
 // con 2 o menos huéspedes no hay adicional)
 export function pricingMatches(pricing, q) {
   if (!q || q.missing || !pricing) return false;
@@ -198,7 +228,7 @@ export function pricingMatches(pricing, q) {
 }
 
 // Aplica la cotización a un pricing: tarifa = promedio y cada adicional = adicional del tarifario;
-// las últimas `bonusGuests` quedan bonificadas (política de menores)
+// las últimas `bonusGuests` quedan bonificadas (regla de menores y adicionales)
 export function applyQuote(pricing, q, guests) {
   const count = Math.max(0, (Number(guests) || 1) - BASE_GUESTS);
   const bonus = Math.min(count, q.bonusGuests || 0);

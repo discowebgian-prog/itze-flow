@@ -15,7 +15,7 @@ import { lastVisitText, birthdayInStay, birthdayText, cleanBirthDate } from '../
 import { findConflicts, calcStayTotal, lateCostOf } from '../../lib/reservations';
 import { freeStayText, nowMerida, pastStartText, CONTAME, notify, noGratoQuien, noGratoDe } from '../../lib/voice';
 import { leerReserva } from '../../lib/reservaTexto';
-import { quoteRoom, pricingMatches, applyQuote, kidsOf, kidsBonus, EDADES } from '../../lib/rates';
+import { quoteRoom, pricingMatches, applyQuote, kidsOf, bonusOf, sinCargoText, REGLA_ADICIONALES, EDADES } from '../../lib/rates';
 import { QuoteInfo, money } from './QuoteInfo';
 import { listY, Step, QT_CSS, scrollToStep } from '../Quoter';
 import { stayInfo, stayBadge, suggestGuests } from '../../lib/guests';
@@ -274,8 +274,8 @@ export function ResForm({
     const a = alloc[id] || blankAlloc();
     const rate = a.rate !== null && a.rate !== undefined ? a.rate : '';
     const count = Math.max(0, (a.guests || 1) - 2);
-    // Política de menores: las últimas quedan bonificadas
-    const bonus = kidsBonus(a.guests, kidsOf(a.companions));
+    // Regla de menores y adicionales: las últimas quedan bonificadas
+    const bonus = bonusOf(a.guests, kidsOf(a.companions)).total;
     return {
       ...f.pricing,
       ratePerNight: rate,
@@ -310,7 +310,7 @@ export function ResForm({
     const a = alloc[id] || blankAlloc();
     return quoteRoom(id, f.checkIn, f.checkOut, a.guests, tarifas, kidsOf(a.companions));
   };
-  // La bonificación de menores de la tarjeta sale sola de las edades: acá solo cuentan tarifa y adicional
+  // La bonificación de la tarjeta sale sola de las personas y sus edades: acá solo cuentan tarifa y adicional
   const cardMatches = (a, q) =>
     !!q &&
     !q.missing &&
@@ -2002,7 +2002,7 @@ export function ResForm({
           </label>
           {isHostel && f.totalGuests > 2 && (
             <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4, marginBottom: 8, lineHeight: 1.4 }}>
-              Si hay menores de 0 a 6 años, marcalos: hasta 2 no pagan persona extra.
+              Si hay menores de 0 a 6 años, marcalos. {REGLA_ADICIONALES}
             </div>
           )}
           {f.companions.map((c, i) => (
@@ -3424,12 +3424,12 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                 />
                 {(() => {
                   const extra = a.guests - 2;
-                  const bonus = kidsBonus(a.guests, kidsOf(a.companions));
-                  const pay = extra - bonus;
+                  const bonus = bonusOf(a.guests, kidsOf(a.companions));
+                  const pay = extra - bonus.total;
                   return (
                     <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 4 }}>
                       {extra === 1 ? '1 persona extra' : `${extra} personas extra`} (la tarifa incluye 2)
-                      {bonus > 0 ? ` · ${bonus === 1 ? '1 menor no paga' : `${bonus} menores no pagan`}` : ''}
+                      {bonus.total > 0 ? ` · ${sinCargoText(bonus)}` : ''}
                       {Number(a.extra) > 0 && pay > 0 ? ` · +${currency(Number(a.extra) * pay)} por noche` : ''}
                     </div>
                   );
