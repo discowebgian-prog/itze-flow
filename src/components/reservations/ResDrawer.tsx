@@ -18,6 +18,7 @@ import { groupOf, groupTitular, groupName, hasOwnContact, repartirCobro } from '
 import { GROUP_COLORS } from '../ui/GroupBadge';
 import { quoteRoom, pricingMatches } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
+import { PedirFactura } from './PedirFactura';
 import { cobraBooking, bookingPayout, payoutText } from '../../lib/booking';
 
 // ── NO GRATO ──────────────────────────────────────────────────────────────────
@@ -1267,6 +1268,9 @@ export function ResDrawer({
                 <span style={{ fontSize: 12, color: 'var(--c-7C3AED)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Icon name="invoice" size={14} /> Solicita factura fiscal
                 </span>
+              )}
+              {res.requiresInvoice && !equipo && res.status !== 'cancelada' && (
+                <PedirFactura phone={res.guestPhone} prefix={res.guestPhonePrefix} nationality={res.guestNationality} />
               )}
               {/* Solo los dueños */}
               {res.notes && !equipo && (

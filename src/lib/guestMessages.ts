@@ -106,6 +106,16 @@ export function birthdayMessage(name, lang = 'es', staying = true) {
     : `¡Feliz cumpleaños${n ? `, ${n}` : ''}! 🎉 Te mandamos un abrazo grande desde Itzé Hostel, en Progreso. ¡Ojalá te volvamos a ver pronto! 🌴`;
 }
 
+// ── FACTURA: pedido de datos al huésped (texto de Gian) ──
+export const invoiceRequest = () =>
+  `Hola, aquí hostel boutique ITZÉ. Para que podamos facturarte, por favor envíanos:
+
+* Constancia fiscal
+* Mail
+* Uso de la factura.
+
+Gracias. Cualquier cosa que necesites, estamos también en contacto por aquí.`;
+
 // ── CUMPLEAÑOS DE TODOS LOS HUÉSPEDES (Huéspedes › Cumpleaños e Inicio) ───────
 // Próximo cumpleaños: { date, days (0 = hoy), age }
 export function nextBirthday(b, now = new Date()) {
