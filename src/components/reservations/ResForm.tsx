@@ -5,6 +5,7 @@ import { IneUploader } from './IneUploader';
 import { ConflictWarn } from '../ui/ConflictWarn';
 import { CountrySelector } from '../ui/CountrySelector';
 import { Icon, ic } from '../ui/Icon';
+import { PedirFactura } from './PedirFactura';
 import { Inp } from '../ui/Inp';
 import { RangeCalendar } from '../ui/RangeCalendar';
 import { Sel } from '../ui/Sel';
@@ -2094,37 +2095,11 @@ export function ResForm({
       {/* 6 · Tarifa y pago */}
       <Step num={nums.cobro} title="Tarifa y pago" done={cobroDone}>
       {/* ── LATE CHECK-OUT: fila que se lee como botón y explica qué es; al activarlo, hora y costo (se suma al total) ── */}
-      <button
-        type="button"
-        className="tap"
-        onClick={toggleLate}
-        aria-expanded={lateOpen}
-        style={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          minHeight: 52,
-          padding: '8px 14px',
-          marginBottom: lateOpen ? 8 : 14,
-          borderRadius: 'var(--r-item)',
-          border: 'none',
-          background: lateOpen ? 'var(--c-4F46E5)' : 'var(--c-EEF2FF)',
-          color: lateOpen ? '#fff' : 'var(--c-4338CA)',
-          fontFamily: 'inherit',
-          textAlign: 'left',
-          cursor: 'pointer',
-        }}
-      >
-        <Icon name="clock" size={18} />
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>
-            {lateOpen ? `Late check-out${f.lateCheckout ? ` · sale ${f.lateCheckout}` : ''}` : 'Agregar late check-out'}
-          </span>
-          {!lateOpen && <span style={{ display: 'block', fontSize: 12, marginTop: 1, opacity: 0.85 }}>Si pide salir después de las 11:00</span>}
-        </span>
-        {lateOpen ? <span style={{ fontSize: 13, fontWeight: 600 }}>Quitar</span> : <Icon name="plus" size={18} />}
-      </button>
+      <FilaOpcion
+        icon="clock" on={lateOpen} onClick={toggleLate} solid={'var(--c-4F46E5)'} bg={'var(--c-EEF2FF)'} txt={'var(--c-4338CA)'}
+        title={lateOpen ? `Late check-out${f.lateCheckout ? ` · sale ${f.lateCheckout}` : ''}` : 'Agregar late check-out'}
+        hint="Si pide salir después de las 11:00"
+      />
       {lateOpen && (
         <div
           style={{
@@ -2579,41 +2554,29 @@ export function ResForm({
       {!soloDatos && (<>
       {/* 7 · Factura, notas y PIN (opcional) */}
       <Step num={nums.extras} title={equipo ? 'Factura, nota y PIN' : 'Factura, notas y PIN'} note="opcional" done={!!(f.requiresInvoice || (f.notes || '').trim() || (f.notaEquipo || '').trim() || f.pin_acceso)}>
-      {/* ── FACTURA: botón chico; al pedir factura se despliega Empresa (opcional).
+      {/* ── FACTURA: misma fila que el late check-out; al pedirla se despliega Empresa (opcional).
              Con nombre de empresa cuenta como Empresa; vacío (persona física) queda Particular ── */}
-      <div style={{ marginBottom: f.requiresInvoice ? 8 : 14 }}>
-        <button
-          type="button"
-          onClick={() => sv('requiresInvoice', !f.requiresInvoice)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            minHeight: 36,
-            padding: '7px 14px',
-            borderRadius: 20,
-            border: 'none',
-            boxShadow: f.requiresInvoice ? 'inset 0 0 0 1.5px var(--c-7C3AED)' : 'none',
-            background: f.requiresInvoice ? 'var(--c-EDE9FE)' : 'var(--fill)',
-            color: f.requiresInvoice ? 'var(--c-5B21B6)' : 'var(--ink-2)',
-            fontFamily: 'inherit',
-            fontWeight: f.requiresInvoice ? 800 : 600,
-            fontSize: 14,
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {ic(f.requiresInvoice ? 'tick' : 'invoice', 14, { marginRight: 0 })}Solicita factura
-        </button>
-      </div>
+      <FilaOpcion
+        icon="invoice" on={f.requiresInvoice} onClick={() => sv('requiresInvoice', !f.requiresInvoice)} solid={'var(--c-7C3AED)'} bg={'var(--c-F5F3FF)'} txt={'var(--c-6D28D9)'}
+        title="Solicita factura"
+        hint="Toca aquí si el huésped necesita factura"
+      />
       {f.requiresInvoice && (
-        <Inp
-          label="Empresa (opcional)"
-          value={f.company || ''}
-          autoComplete="off"
-          onChange={(e) => sv('company', e.target.value)}
-          placeholder="Nombre (vacío si es persona física)"
-        />
+        <>
+          <Inp
+            label="Empresa (opcional)"
+            value={f.company || ''}
+            autoComplete="off"
+            onChange={(e) => sv('company', e.target.value)}
+            placeholder="Nombre (vacío si es persona física)"
+          />
+          {/* Mary no escribe a los huéspedes: eso lo hacen los dueños */}
+          {!equipo && (
+            <div style={{ marginBottom: 14 }}>
+              <PedirFactura phone={f.guestPhone} prefix={f.guestPhonePrefix} nationality={f.guestNationality} />
+            </div>
+          )}
+        </>
       )}
 
       {/* Nota para el equipo (supabase/nota_equipo.sql): la ve Mary en Habitaciones de hoy; las notas internas no */}
@@ -3189,6 +3152,42 @@ function ChipGroup({ label, value, onChange, options }) {
         })}
       </div>
     </div>
+  );
+}
+
+// Fila de ancho completo que se lee como botón y explica qué es (late check-out, factura).
+// Apagada: título, aclaración y "+". Activada: llena, con "Quitar".
+function FilaOpcion({ icon, on, onClick, title, hint, solid, bg, txt }) {
+  return (
+    <button
+      type="button"
+      className="tap"
+      onClick={onClick}
+      aria-expanded={!!on}
+      style={{
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        minHeight: 52,
+        padding: '8px 14px',
+        marginBottom: on ? 8 : 14,
+        borderRadius: 'var(--r-item)',
+        border: 'none',
+        background: on ? solid : bg,
+        color: on ? '#fff' : txt,
+        fontFamily: 'inherit',
+        textAlign: 'left',
+        cursor: 'pointer',
+      }}
+    >
+      <Icon name={icon} size={18} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>{title}</span>
+        {!on && <span style={{ display: 'block', fontSize: 12, marginTop: 1, opacity: 0.85 }}>{hint}</span>}
+      </span>
+      {on ? <span style={{ fontSize: 13, fontWeight: 600 }}>Quitar</span> : <Icon name="plus" size={18} />}
+    </button>
   );
 }
 
