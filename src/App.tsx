@@ -513,8 +513,8 @@ export default function AppMejorada() {
   // Funciones operativas restauradas
   // queue: reservas que siguen después de guardar esta (cambio de habitación desde Cotizar)
   // chain: { i, total } para el título "2 de 3"
-  const openAdd = (pid = '', date = '', initial = null, rooms = null, queue = [], chain = null) => {
-    setPrefill({ pid, date, initial, rooms, queue, chain, key: Date.now() });
+  const openAdd = (pid = '', date = '', initial = null, rooms = null, queue = [], chain = null, desdeCotizar = false) => {
+    setPrefill({ pid, date, initial, rooms, queue, chain, desdeCotizar, key: Date.now() });
     setModal('new');
   };
   // Cotizar: ventana sin crear reserva; "Reservar" abre el formulario ya cargado
@@ -1589,7 +1589,7 @@ export default function AppMejorada() {
             onReserve={({ queue }) => {
               setQuoterOpen(false);
               const [first, ...rest] = queue;
-              openAdd('hostel', first.initial.checkIn, first.initial, first.rooms, rest, queue.length > 1 ? { i: 1, total: queue.length } : null);
+              openAdd('hostel', first.initial.checkIn, first.initial, first.rooms, rest, queue.length > 1 ? { i: 1, total: queue.length } : null, true);
             }}
           />
         </Modal>
@@ -1617,9 +1617,10 @@ export default function AppMejorada() {
               });
               const [next, ...rest] = q;
               const ch = prefill.chain || { i: 1, total: q.length + 1 };
-              openAdd('hostel', next.initial.checkIn, { ...next.initial, ...carry }, next.rooms, rest, { i: ch.i + 1, total: ch.total });
+              openAdd('hostel', next.initial.checkIn, { ...next.initial, ...carry }, next.rooms, rest, { i: ch.i + 1, total: ch.total }, true);
             }}
             onClose={() => setModal(null)}
+            desdeCotizar={!!prefill.desdeCotizar}
             prefillProp={prefill.pid}
             prefillDate={prefill.date}
             initial={prefill.initial || undefined}
