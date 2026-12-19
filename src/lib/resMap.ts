@@ -41,7 +41,6 @@ export function rowToRes(item) {
                 ratePerNight: Number(item.tarifa_base) || 0,
                 discountType: item.tipo_descuento || (Number(item.descuento) > 0 ? 'monto_fijo' : 'ninguno'),
                 discountValue: Number(item.descuento) || 0,
-                rateLabel: '',
                 discountReason: item.motivo_descuento || '',
                 additionals: Array.isArray(item.adicionales) ? item.adicionales : []
               },

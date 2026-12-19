@@ -90,7 +90,6 @@ export function ResForm({
     pin_acceso: '',
     pricing: {
       ratePerNight: '',
-      rateLabel: '',
       discountType: 'ninguno',
       discountValue: '',
       discountReason: '',
@@ -2094,32 +2093,38 @@ export function ResForm({
       {!soloDatos && (<>
       {/* 6 · Tarifa y pago */}
       <Step num={nums.cobro} title="Tarifa y pago" done={cobroDone}>
-      {/* ── LATE CHECK-OUT: botón chico; al activarlo, hora acordada y costo (se suma al total) ── */}
-      <div style={{ marginBottom: lateOpen ? 8 : 14 }}>
-        <button
-          type="button"
-          onClick={toggleLate}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            minHeight: 36,
-            padding: '7px 14px',
-            borderRadius: 20,
-            // Con color también apagado para que se vea; activado va lleno como la etiqueta
-            border: 'none',
-            background: lateOpen ? 'var(--c-4F46E5)' : 'var(--c-EEF2FF)',
-            color: lateOpen ? '#fff' : 'var(--c-4338CA)',
-            fontFamily: 'inherit',
-            fontWeight: 700,
-            fontSize: 14,
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {ic(lateOpen ? 'tick' : 'clock', 14, { marginRight: 0 })}Late check-out{f.lateCheckout ? ` · ${f.lateCheckout}` : ''}
-        </button>
-      </div>
+      {/* ── LATE CHECK-OUT: fila que se lee como botón y explica qué es; al activarlo, hora y costo (se suma al total) ── */}
+      <button
+        type="button"
+        className="tap"
+        onClick={toggleLate}
+        aria-expanded={lateOpen}
+        style={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          minHeight: 52,
+          padding: '8px 14px',
+          marginBottom: lateOpen ? 8 : 14,
+          borderRadius: 'var(--r-item)',
+          border: 'none',
+          background: lateOpen ? 'var(--c-4F46E5)' : 'var(--c-EEF2FF)',
+          color: lateOpen ? '#fff' : 'var(--c-4338CA)',
+          fontFamily: 'inherit',
+          textAlign: 'left',
+          cursor: 'pointer',
+        }}
+      >
+        <Icon name="clock" size={18} />
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>
+            {lateOpen ? `Late check-out${f.lateCheckout ? ` · sale ${f.lateCheckout}` : ''}` : 'Agregar late check-out'}
+          </span>
+          {!lateOpen && <span style={{ display: 'block', fontSize: 12, marginTop: 1, opacity: 0.85 }}>Si pide salir después de las 11:00</span>}
+        </span>
+        {lateOpen ? <span style={{ fontSize: 13, fontWeight: 600 }}>Quitar</span> : <Icon name="plus" size={18} />}
+      </button>
       {lateOpen && (
         <div
           style={{
@@ -2156,7 +2161,7 @@ export function ResForm({
         )}
         <fieldset disabled={!canPrice} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: canPrice ? 1 : 0.6 }}>
         {/* Con varias habitaciones la tarifa va en cada tarjeta (pueden ser de distinto tipo) */}
-        <div style={{ display: 'grid', gridTemplateColumns: multiOn ? '1fr' : '1fr 1fr', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10 }}>
           {!multiOn && <Inp
             label={quoteMatches && quote.varied ? 'Tarifa/noche (promedio) $' : 'Tarifa base/noche $'}
             type="number"
@@ -2169,14 +2174,6 @@ export function ResForm({
               });
             }}
           />}
-          <Inp
-            label={multiOn ? 'Etiqueta de tarifa' : 'Etiqueta'}
-            value={f.pricing.rateLabel}
-            onChange={(e) =>
-              sv('pricing', { ...f.pricing, rateLabel: e.target.value })
-            }
-            placeholder="Tarifa rack"
-          />
         </div>
         {!multiOn && quote && (
           <div style={{ marginBottom: 10, marginTop: -4 }}>
@@ -3196,7 +3193,7 @@ function ChipGroup({ label, value, onChange, options }) {
 }
 
 // ── CAJA SOLO LECTURA (mismo alto que un campo) ──────────────────────────────
-// Edad del acompañante (política de menores): Adulto o 7+ años · 0 a 6 años
+// Edad del acompañante (política de menores): Adulto (o 7+ años) · 0 a 6 años
 function EdadChips({ value, onChange }) {
   return (
     <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
@@ -3220,7 +3217,9 @@ function EdadChips({ value, onChange }) {
               color: on ? '#fff' : 'var(--ink-2)',
             }}
           >
+            {/* "Adulto" se lee primero; la aclaración, mismo tamaño pero más suave */}
             {e.label}
+            {e.nota && <span style={{ fontWeight: 400, opacity: 0.8 }}> {e.nota}</span>}
           </button>
         );
       })}

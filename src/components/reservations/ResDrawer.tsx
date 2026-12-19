@@ -219,7 +219,6 @@ export function ResDrawer({
     ratePerNight: addRate,
     discountType: 'ninguno',
     discountValue: 0,
-    rateLabel: '',
     additionals: Array.from({ length: Math.max(0, addGuests - 2) }, () => ({ ratePerNight: Number(addExtra) || 0, bonificada: false })),
   };
   const addTotal = calcStayTotal(addPricing, addNights, 0);
