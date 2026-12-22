@@ -897,6 +897,10 @@ export function ResDrawer({
                 <div style={{ fontWeight: 700, color: 'var(--c-111111)', fontSize: 12.5 }}>
                   {v}
                 </div>
+                {/* Hora de llegada, si el huésped la dijo */}
+                {l === 'Check-in' && res.status === 'por_llegar' && res.horaLlegada && (
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--mut)', marginTop: 2 }}>Llega {res.horaLlegada}</div>
+                )}
                 {/* Se va mañana: aviso corto debajo de la fecha (con la fecha de hoy del aparato, por si la app quedó abierta de un día al otro) */}
                 {l === 'Check-out' &&
                   res.checkOut === fmt(addDays(new Date(), 1)) &&

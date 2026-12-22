@@ -91,7 +91,9 @@ export function roomsOfDay(reservas, marks, d) {
       // Nota para el equipo de cada reserva de la habitación (supabase/nota_equipo.sql)
       notas: [sale, entra, queda].filter((x, i, a) => x && x.nota_equipo && a.indexOf(x) === i).map((x) => ({ quien: x.huesped || '', texto: x.nota_equipo })),
       departure: late || SALIDA,
-      arrival: LLEGADA,
+      // Hora que dijo el huésped; si no dijo, la de siempre (2 pm)
+      arrival: (entra && entra.hora_llegada && String(entra.hora_llegada).slice(0, 5)) || LLEGADA,
+      hora_dicha: !!(entra && entra.hora_llegada),
       checkin: stay ? stay.fecha_ingreso : entra ? entra.fecha_ingreso : '',
       checkout: status === 'estancia' ? queda.fecha_salida : entra ? entra.fecha_salida : '',
       linens: m.sabanas ?? null,
@@ -135,7 +137,19 @@ export function linAuto(x, d) {
 }
 export const linOn = (x, d) => x.status === 'estancia' && (x.linens ?? linAuto(x, d));
 export const rOrd = (r) => (linOn(r, r.date) ? 2.5 : RST[r.status].o);
-export const rKey = (r) => (r.status === 'salida' ? r.departure || SALIDA : r.arrival || LLEGADA);
+// Hora para ordenar. De madrugada (antes de las 6) es el final del día, no el principio.
+export const rKey = (r) => {
+  if (r.status === 'salida') return r.departure || SALIDA;
+  const h = r.arrival || LLEGADA;
+  return h < '06:00' ? String(Number(h.slice(0, 2)) + 24) + h.slice(2) : h;
+};
+// Orden de "Habitaciones de hoy": las listas al final. Si algún huésped de una que falta dijo a qué hora llega,
+// primero todas las que reciben a alguien, por hora de llegada; si nadie dijo, como siempre (por tipo).
+export function ordenarHoy(list) {
+  const conHora = list.some((r) => r.hora_dicha && !r.ready_at);
+  const o = (r) => (conHora && r.status === 'entrada' ? RST.sale_entra.o : rOrd(r));
+  return [...list].sort((p, q) => (!!p.ready_at - !!q.ready_at) || (o(p) - o(q)) || rKey(p).localeCompare(rKey(q)) || (rOrd(p) - rOrd(q)) || p.room.localeCompare(q.room));
+}
 
 // Precio de hoy de una habitación libre, del tarifario de Flow (promo, fecha especial o Normal)
 export function priceToday(roomId, d, tarifas) {

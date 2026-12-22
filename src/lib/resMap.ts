@@ -63,6 +63,8 @@ export function rowToRes(item) {
   r.cargadaPorNombre = item.cargada_por_nombre || '';
   // Nota para el equipo: undefined si la columna todavía no existe (así no se manda al guardar)
   r.notaEquipo = 'nota_equipo' in item ? item.nota_equipo || '' : undefined;
+  // Hora de llegada que dijo el huésped ('17:00'); undefined si la columna todavía no existe
+  r.horaLlegada = 'hora_llegada' in item ? String(item.hora_llegada || '').slice(0, 5) : undefined;
   // Extensión de estadía: undefined si la columna todavía no existe
   r.extendidaNoches = 'extendida_noches' in item ? Number(item.extendida_noches) || 0 : undefined;
   r.checkoutOriginal = item.checkout_original || null;

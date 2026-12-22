@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { notify, notifyError, nowMerida } from '../../lib/voice';
 import {
-  PROP, hoyStr, mananaStr, prevOf, hhmm, ampm, money, RST, roomsOfDay, linOn, rOrd, rKey, stayDay, priceToday,
+  PROP, hoyStr, mananaStr, prevOf, hhmm, ampm, money, RST, roomsOfDay, linOn, ordenarHoy, stayDay, priceToday,
   ALLZ, ALLH, ZONE_ROOMS, COMMON, PRIV, SECTORES, sectorOf, DOWS, progLabel, loadEquipo, shrink, WA,
   faltaLimpiar, quedoPorLibre, vuelveEl,
 } from '../../lib/equipo';
@@ -511,7 +511,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
 
   // Habitaciones de hoy + Libres hoy
   const roomsSec = () => {
-    const list = roomsOfDay(reservas, marcas, t).sort((p, q) => (!!p.ready_at - !!q.ready_at) || (rOrd(p) - rOrd(q)) || rKey(p).localeCompare(rKey(q)) || p.room.localeCompare(q.room));
+    const list = ordenarHoy(roomsOfDay(reservas, marcas, t));
     const occ = new Set(list.filter((r) => r.status !== 'salida').map((r) => r.room));
     const free = ROOMS.filter((r) => !occ.has(r.id) && !cerradaEn(r.id, t)).map((r) => {
       const x = list.find((q) => q.room === r.id);

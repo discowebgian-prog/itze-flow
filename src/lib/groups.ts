@@ -65,7 +65,7 @@ export const PERSON_FIELDS = [
   'url_ine_dorso',
 ];
 // Lo que es de todo el grupo (al cambiarlo en una habitación se pregunta)
-export const SHARED_FIELDS = ['checkIn', 'checkOut', 'status', 'source', 'requiresInvoice', 'company', 'notes'];
+export const SHARED_FIELDS = ['checkIn', 'checkOut', 'status', 'source', 'requiresInvoice', 'company', 'notes', 'horaLlegada'];
 // El pago de una habitación: al cambiarlo en una del grupo, siempre se pregunta
 export const PAY_FIELDS = ['paid', 'paymentMethod'];
 export const SHARED_LABELS = {
@@ -76,6 +76,7 @@ export const SHARED_LABELS = {
   requiresInvoice: 'factura',
   company: 'empresa',
   notes: 'notas',
+  horaLlegada: 'hora de llegada',
 };
 
 const val = (v) => (v === true ? 'true' : v === false ? 'false' : String(v ?? '').trim());
