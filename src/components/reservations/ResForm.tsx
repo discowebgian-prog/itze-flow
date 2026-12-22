@@ -510,6 +510,8 @@ export function ResForm({
 
   // Late check-out: el apartado se abre con el botón; sin hora elegida no se guarda
   const [lateOpen, setLateOpen] = useState(() => !!initial?.lateCheckout);
+  // Hora de llegada (opcional): botón chico al lado de "Estado"; solo tiene sentido si está por llegar
+  const [horaOpen, setHoraOpen] = useState(() => !!initial?.horaLlegada);
   const toggleLate = () => {
     if (lateOpen) {
       setF((x) => ({ ...x, lateCheckout: '', lateCost: '' }));
@@ -1579,7 +1581,26 @@ export function ResForm({
       <ChipGroup
         label="Estado"
         value={f.status}
-        onChange={(v) => sv('status', v)}
+        onChange={(v) => {
+          sv('status', v);
+          // Reserva nueva que ya no está por llegar: la hora que se haya puesto no corresponde
+          if (isNew && v !== 'por_llegar' && f.horaLlegada) sv('horaLlegada', undefined);
+        }}
+        extra={
+          f.status === 'por_llegar' && (
+            <HoraLlegada
+              open={horaOpen}
+              value={f.horaLlegada || ''}
+              onOpen={() => setHoraOpen(true)}
+              onChange={(h) => sv('horaLlegada', h)}
+              onClear={() => {
+                // Nunca tuvo hora: vuelve a "sin dato" (no se manda); si tenía, se borra
+                sv('horaLlegada', initial?.horaLlegada === undefined ? undefined : '');
+                setHoraOpen(false);
+              }}
+            />
+          )
+        }
         options={['por_llegar', 'hospedado', 'finalizada', 'cancelada'].map((v) => ({
           value: v,
           // Reserva nueva: "Check-in ahora" (Gian: "Hospedado" sonaba a que ya estaba alojado); por dentro es hospedado
@@ -3095,7 +3116,8 @@ export function ResForm({
 // ── OPCIONES EN PÍLDORAS (un solo toque) ──────────────────────────────────────
 // La elegida se pinta con su color; si la reserva tiene un valor viejo que no está
 // en la lista, se muestra igual para no perderlo.
-function ChipGroup({ label, value, onChange, options }) {
+// extra: algo chico a la derecha del título (no mueve los botones de abajo)
+function ChipGroup({ label, value, onChange, options, extra = null }) {
   const opts =
     value && !options.some((o) => o.value === value)
       ? [...options, { value, label: value }]
@@ -3110,9 +3132,11 @@ function ChipGroup({ label, value, onChange, options }) {
           marginBottom: 6,
           textTransform: 'uppercase',
           letterSpacing: 0.4,
+          ...(extra !== null ? { display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 } : {}),
         }}
       >
-        {label}
+        <span>{label}</span>
+        {extra}
       </div>
       {/* De a dos por fila: así entran los nombres enteros en el celular ("Por llegar", "Hospedado") */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 7 }}>
@@ -3152,6 +3176,54 @@ function ChipGroup({ label, value, onChange, options }) {
         })}
       </div>
     </div>
+  );
+}
+
+// Hora de llegada, si el huésped la dijo: ordena las habitaciones de Equipo. Vacía = 2 pm, como siempre.
+function HoraLlegada({ open, value, onOpen, onChange, onClear }) {
+  const base = { fontFamily: 'inherit', textTransform: 'none', letterSpacing: 0, fontSize: 13, fontWeight: 600 };
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="tap"
+        onClick={onOpen}
+        style={{ ...base, minHeight: 32, padding: '0 4px', border: 'none', background: 'none', color: 'var(--mut)', cursor: 'pointer' }}
+      >
+        {ic('clock', 14)}¿Dijo a qué hora llega?
+      </button>
+    );
+  return (
+    <span style={{ ...base, display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--ink-2)' }}>
+      Llega
+      <input
+        type="time"
+        aria-label="Hora de llegada"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          ...base,
+          height: 32,
+          minWidth: 92,
+          boxSizing: 'border-box',
+          padding: '0 8px',
+          border: '1px solid var(--line)',
+          borderRadius: 'var(--r-field)',
+          background: 'var(--card)',
+          color: 'var(--ink)',
+          outline: 'none',
+        }}
+      />
+      <button
+        type="button"
+        className="tap"
+        aria-label="Quitar hora de llegada"
+        onClick={onClear}
+        style={{ width: 32, height: 32, padding: 0, border: 'none', background: 'none', color: 'var(--mut)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Icon name="close" size={15} />
+      </button>
+    </span>
   );
 }
 
