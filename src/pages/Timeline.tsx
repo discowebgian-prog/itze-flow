@@ -9,6 +9,7 @@ import { oneDay, dayRange, listY } from '../lib/availability';
 import { groupOf } from '../lib/groups';
 import { cierresEntre, finDe } from '../lib/cierres';
 import { ROOM_TYPES, nightPrice } from '../lib/rates';
+import { toque, toqueIPhone } from '../lib/toque';
 import { Icon, ic } from '../components/ui/Icon';
 import { TimelineMobile } from './TimelineMobile';
 import timelineCss from '../styles/timeline.css?raw';
@@ -197,10 +198,23 @@ export function Timeline({
     window.addEventListener('resize', checkNight);
     return () => window.removeEventListener('resize', checkNight);
   }, [sel, offset, calView]);
+  // Volver a hoy deslizando o con el botón: un toque de vibración cuando la columna de hoy entra entera
+  // (y no se repite hasta que haya salido del todo)
+  const hoyFuera = useRef(false);
+  const checkHoy = (sc) => {
+    const x = SPAN * COL - sc.scrollLeft; // dónde empieza la columna de hoy en lo que se ve
+    const W = sc.clientWidth - LABEL;
+    if (x + COL <= 0 || x >= W) hoyFuera.current = true;
+    else if (hoyFuera.current && x >= -1 && x + COL <= W + 1) {
+      hoyFuera.current = false;
+      if (!dragRef.current) toque();
+    }
+  };
   const onGridScroll = () => {
     const sc = scrollRef.current;
     if (!sc || pendLeft.current != null) return;
     checkNight();
+    checkHoy(sc);
     lastLeft.current = sc.scrollLeft;
     const v = Math.floor(sc.scrollLeft / COL) - SPAN; // primer día a la vista
     const vis = Math.ceil((sc.clientWidth - LABEL) / COL);
@@ -707,6 +721,7 @@ export function Timeline({
                 // Hoy queda a la izquierda (con 2 días antes); si está lejos, va directo
                 const sc = scrollRef.current;
                 if (!sc) return;
+                if (hoyFuera.current) toqueIPhone();
                 cancelAnimationFrame(navAnim.current);
                 const left = (SPAN - 2) * COL;
                 // Si venía con envión, primero se frena (si no, el iPhone sigue de largo)
