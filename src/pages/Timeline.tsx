@@ -9,6 +9,7 @@ import { oneDay, dayRange, listY } from '../lib/availability';
 import { groupOf } from '../lib/groups';
 import { cierresEntre, finDe } from '../lib/cierres';
 import { ROOM_TYPES, nightPrice } from '../lib/rates';
+import { toque, toqueConInterruptor } from '../lib/toque';
 import { Icon, ic } from '../components/ui/Icon';
 import { TimelineMobile } from './TimelineMobile';
 import timelineCss from '../styles/timeline.css?raw';
@@ -179,9 +180,46 @@ export function Timeline({
       pendLeft.current = null;
     }
   }, [offset, calView]);
+  // El resaltado de habitaciones libres habla de una noche (hoy o los días tocados). Si al deslizar
+  // esa noche queda fuera de la vista, se apaga: si no, parece que son las libres de lo que se está mirando.
+  const [nightOut, setNightOut] = useState(false);
+  const checkNight = () => {
+    const sc = scrollRef.current;
+    if (!sc || pendLeft.current != null) return;
+    const hoy = fmt(TODAY);
+    const from = (diffDays(hoy, sel ? sel.a : hoy) + SPAN) * COL,
+      to = (diffDays(hoy, sel ? sel.b : hoy) + 1 + SPAN) * COL;
+    const L = sc.scrollLeft,
+      R = L + sc.clientWidth - LABEL;
+    setNightOut(Math.min(to, R) - Math.max(from, L) < COL / 2);
+  };
+  useLayoutEffect(() => {
+    checkNight();
+    window.addEventListener('resize', checkNight);
+    return () => window.removeEventListener('resize', checkNight);
+  }, [sel, offset, calView]);
+  // Volver a hoy deslizando o con el botón: un toque de vibración cuando la columna de hoy entra entera
+  // (y no se repite hasta que haya salido del todo)
+  const hoyFuera = useRef(false);
+  const [hoyLejos, setHoyLejos] = useState(false); // lo mismo, para dibujar el interruptor del iPhone
+  const checkHoy = (sc) => {
+    const x = SPAN * COL - sc.scrollLeft; // dónde empieza la columna de hoy en lo que se ve
+    const W = sc.clientWidth - LABEL;
+    if (x + COL <= 0 || x >= W) {
+      hoyFuera.current = true;
+      setHoyLejos(true);
+    }
+    else if (hoyFuera.current && x >= -1 && x + COL <= W + 1) {
+      hoyFuera.current = false;
+      setHoyLejos(false);
+      if (!dragRef.current) toque();
+    }
+  };
   const onGridScroll = () => {
     const sc = scrollRef.current;
     if (!sc || pendLeft.current != null) return;
+    checkNight();
+    checkHoy(sc);
     lastLeft.current = sc.scrollLeft;
     const v = Math.floor(sc.scrollLeft / COL) - SPAN; // primer día a la vista
     const vis = Math.ceil((sc.clientWidth - LABEL) / COL);
@@ -258,7 +296,7 @@ export function Timeline({
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [tarifas, sel, calView]);
+  }, [tarifas, sel, calView, nightOut]);
 
   if (calView === 'lista')
     return (
@@ -351,6 +389,7 @@ export function Timeline({
   if (rateParts.length && !ROOM_TYPES.some((t) => t.rooms.includes('P7')))
     rateParts.push({ k: 'p7', label: '7', price: 'n/a' });
   const freeCap = freeRows.reduce((t, r) => t + (r.type === 'room' ? r.room.maxGuests : 0), 0);
+  const lit = freeInfo.map((f) => !nightOut && f.free); // resaltadas en la columna
   const selKey = sel ? `${sel.a}_${sel.b}` : 'hoy';
   // Tocar días: uno = esa noche; otro = de una a otra; otro más = empieza de nuevo; el mismo = vuelve a hoy
   const tapDay = (s) =>
@@ -589,6 +628,21 @@ export function Timeline({
     navAnim.current = requestAnimationFrame(step);
   };
 
+  const irAHoy = () => {
+    // Hoy queda a la izquierda (con 2 días antes); si está lejos, va directo
+    const sc = scrollRef.current;
+    if (!sc) return;
+    cancelAnimationFrame(navAnim.current);
+    const left = (SPAN - 2) * COL;
+    // Si venía con envión, primero se frena (si no, el iPhone sigue de largo)
+    sc.style.overflowX = 'hidden';
+    setTimeout(() => {
+      sc.style.overflowX = 'auto';
+      if (Math.abs(sc.scrollLeft - left) > 30 * COL) sc.scrollLeft = left;
+      else sc.scrollTo({ left, behavior: 'smooth' });
+    }, 80);
+  };
+
   // Deslizar la fila de los días (y en la compu, toda la grilla con el mouse) cambia las fechas
   const onMove = (e) => {
     if (!hdrDrag) return;
@@ -682,25 +736,26 @@ export function Timeline({
             >
               <Icon name="chevL" size={16} strokeWidth={2.5} />7d
             </button>
-            <button
-              onClick={() => {
-                // Hoy queda a la izquierda (con 2 días antes); si está lejos, va directo
-                const sc = scrollRef.current;
-                if (!sc) return;
-                cancelAnimationFrame(navAnim.current);
-                const left = (SPAN - 2) * COL;
-                // Si venía con envión, primero se frena (si no, el iPhone sigue de largo)
-                sc.style.overflowX = 'hidden';
-                setTimeout(() => {
-                  sc.style.overflowX = 'auto';
-                  if (Math.abs(sc.scrollLeft - left) > 30 * COL) sc.scrollLeft = left;
-                  else sc.scrollTo({ left, behavior: 'smooth' });
-                }, 80);
-              }}
-              style={{ ...NAV_BTN, background: 'var(--card)', color: 'var(--acc)', fontWeight: 700, boxShadow: '0 1px 3px rgba(0,0,0,.12)' }}
-            >
-              Hoy
-            </button>
+            <div style={{ position: 'relative', display: 'flex' }}>
+              <button
+                onClick={irAHoy}
+                style={{ ...NAV_BTN, background: 'var(--card)', color: 'var(--acc)', fontWeight: 700, boxShadow: '0 1px 3px rgba(0,0,0,.12)' }}
+              >
+                Hoy
+              </button>
+              {/* iPhone, lejos de hoy: interruptor del sistema invisible sobre el botón; tocarlo da el "toque" */}
+              {toqueConInterruptor && hoyLejos && (
+                <label
+                  aria-hidden="true"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) irAHoy();
+                  }}
+                  style={{ position: 'absolute', inset: 0, cursor: 'pointer' }}
+                >
+                  <input type="checkbox" ref={(el) => el && el.setAttribute('switch', '')} style={{ display: 'none' }} />
+                </label>
+              )}
+            </div>
             <button
               onClick={() => slideDays(7)}
               aria-label="7 días después"
@@ -735,8 +790,8 @@ export function Timeline({
           </div>
         </div>
         {/* Abajo siempre el mismo alto: la grilla no se mueve al tocar días */}
-        <div className={`tl-libres-bottom${!sel && rateParts.length ? ' con-tarifas' : ''}`}>
-          {!sel && rateParts.length > 0 ? (
+        <div className={`tl-libres-bottom${!sel && !nightOut && rateParts.length ? ' con-tarifas' : ''}`}>
+          {!sel && !nightOut && rateParts.length > 0 ? (
             <div ref={ratesRef} className="tl-libres-rates" aria-label="Tarifas de esta noche para 2 personas">
               {rateParts.map((r, i) => (
                 <span key={r.k}>
@@ -748,7 +803,9 @@ export function Timeline({
             </div>
           ) : (
           <div className="tl-libres-hint">
-            {!sel
+            {!sel && nightOut
+              ? 'Tocá un día para ver qué hay libre esa noche.'
+              : !sel
               ? 'Tocá los días de arriba para ver otras fechas.'
               : sel.a === sel.b
               ? 'Tocá otro día para sumar.'
@@ -997,7 +1054,7 @@ export function Timeline({
                 >
                   {/* Libre esas noches: recuadro verde, como el de hoy pero propio de cada habitación */}
                   <div
-                    className={'tl-free' + (freeInfo[ri].free ? ' on' : '')}
+                    className={'tl-free' + (lit[ri] ? ' on' : '')}
                     style={{ transitionDelay: `${ri * 45}ms` }}
                   />
                   {row.type === 'room' ? (
@@ -1013,7 +1070,7 @@ export function Timeline({
                           style={{
                             fontSize: 13,
                             fontWeight: 800,
-                            color: freeInfo[ri].free ? 'var(--c-15803D)' : 'var(--ink)',
+                            color: lit[ri] ? 'var(--c-15803D)' : 'var(--ink)',
                             transition: 'color .25s',
                           }}
                         >
@@ -1029,7 +1086,7 @@ export function Timeline({
                           ≤{row.room.maxGuests}p
                         </span>
                       </div>
-                      {freeInfo[ri].free && (
+                      {lit[ri] && (
                         <div
                           key={selKey}
                           className="tl-free-txt"
@@ -1045,7 +1102,7 @@ export function Timeline({
                           )}
                         </div>
                       )}
-                      {freeInfo[ri].closed && (
+                      {!nightOut && freeInfo[ri].closed && (
                         <div className="tl-free-txt" style={{ color: 'var(--mut)' }}>cerrada</div>
                       )}
                     </div>
