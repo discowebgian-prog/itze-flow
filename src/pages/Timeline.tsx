@@ -179,9 +179,28 @@ export function Timeline({
       pendLeft.current = null;
     }
   }, [offset, calView]);
+  // El resaltado de habitaciones libres habla de una noche (hoy o los días tocados). Si al deslizar
+  // esa noche queda fuera de la vista, se apaga: si no, parece que son las libres de lo que se está mirando.
+  const [nightOut, setNightOut] = useState(false);
+  const checkNight = () => {
+    const sc = scrollRef.current;
+    if (!sc || pendLeft.current != null) return;
+    const hoy = fmt(TODAY);
+    const from = (diffDays(hoy, sel ? sel.a : hoy) + SPAN) * COL,
+      to = (diffDays(hoy, sel ? sel.b : hoy) + 1 + SPAN) * COL;
+    const L = sc.scrollLeft,
+      R = L + sc.clientWidth - LABEL;
+    setNightOut(Math.min(to, R) - Math.max(from, L) < COL / 2);
+  };
+  useLayoutEffect(() => {
+    checkNight();
+    window.addEventListener('resize', checkNight);
+    return () => window.removeEventListener('resize', checkNight);
+  }, [sel, offset, calView]);
   const onGridScroll = () => {
     const sc = scrollRef.current;
     if (!sc || pendLeft.current != null) return;
+    checkNight();
     lastLeft.current = sc.scrollLeft;
     const v = Math.floor(sc.scrollLeft / COL) - SPAN; // primer día a la vista
     const vis = Math.ceil((sc.clientWidth - LABEL) / COL);
@@ -258,7 +277,7 @@ export function Timeline({
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [tarifas, sel, calView]);
+  }, [tarifas, sel, calView, nightOut]);
 
   if (calView === 'lista')
     return (
@@ -351,6 +370,7 @@ export function Timeline({
   if (rateParts.length && !ROOM_TYPES.some((t) => t.rooms.includes('P7')))
     rateParts.push({ k: 'p7', label: '7', price: 'n/a' });
   const freeCap = freeRows.reduce((t, r) => t + (r.type === 'room' ? r.room.maxGuests : 0), 0);
+  const lit = freeInfo.map((f) => !nightOut && f.free); // resaltadas en la columna
   const selKey = sel ? `${sel.a}_${sel.b}` : 'hoy';
   // Tocar días: uno = esa noche; otro = de una a otra; otro más = empieza de nuevo; el mismo = vuelve a hoy
   const tapDay = (s) =>
@@ -735,8 +755,8 @@ export function Timeline({
           </div>
         </div>
         {/* Abajo siempre el mismo alto: la grilla no se mueve al tocar días */}
-        <div className={`tl-libres-bottom${!sel && rateParts.length ? ' con-tarifas' : ''}`}>
-          {!sel && rateParts.length > 0 ? (
+        <div className={`tl-libres-bottom${!sel && !nightOut && rateParts.length ? ' con-tarifas' : ''}`}>
+          {!sel && !nightOut && rateParts.length > 0 ? (
             <div ref={ratesRef} className="tl-libres-rates" aria-label="Tarifas de esta noche para 2 personas">
               {rateParts.map((r, i) => (
                 <span key={r.k}>
@@ -748,7 +768,9 @@ export function Timeline({
             </div>
           ) : (
           <div className="tl-libres-hint">
-            {!sel
+            {!sel && nightOut
+              ? 'Tocá un día para ver qué hay libre esa noche.'
+              : !sel
               ? 'Tocá los días de arriba para ver otras fechas.'
               : sel.a === sel.b
               ? 'Tocá otro día para sumar.'
@@ -997,7 +1019,7 @@ export function Timeline({
                 >
                   {/* Libre esas noches: recuadro verde, como el de hoy pero propio de cada habitación */}
                   <div
-                    className={'tl-free' + (freeInfo[ri].free ? ' on' : '')}
+                    className={'tl-free' + (lit[ri] ? ' on' : '')}
                     style={{ transitionDelay: `${ri * 45}ms` }}
                   />
                   {row.type === 'room' ? (
@@ -1013,7 +1035,7 @@ export function Timeline({
                           style={{
                             fontSize: 13,
                             fontWeight: 800,
-                            color: freeInfo[ri].free ? 'var(--c-15803D)' : 'var(--ink)',
+                            color: lit[ri] ? 'var(--c-15803D)' : 'var(--ink)',
                             transition: 'color .25s',
                           }}
                         >
@@ -1029,7 +1051,7 @@ export function Timeline({
                           ≤{row.room.maxGuests}p
                         </span>
                       </div>
-                      {freeInfo[ri].free && (
+                      {lit[ri] && (
                         <div
                           key={selKey}
                           className="tl-free-txt"
@@ -1045,7 +1067,7 @@ export function Timeline({
                           )}
                         </div>
                       )}
-                      {freeInfo[ri].closed && (
+                      {!nightOut && freeInfo[ri].closed && (
                         <div className="tl-free-txt" style={{ color: 'var(--mut)' }}>cerrada</div>
                       )}
                     </div>
