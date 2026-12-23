@@ -9,7 +9,8 @@ import { oneDay, dayRange, listY } from '../lib/availability';
 import { groupOf } from '../lib/groups';
 import { cierresEntre, finDe } from '../lib/cierres';
 import { ROOM_TYPES, nightPrice } from '../lib/rates';
-import { toque, toqueConInterruptor } from '../lib/toque';
+import { toque } from '../lib/toque';
+import { ConToque } from '../components/ui/ConToque';
 import { Icon, ic } from '../components/ui/Icon';
 import { TimelineMobile } from './TimelineMobile';
 import timelineCss from '../styles/timeline.css?raw';
@@ -736,26 +737,15 @@ export function Timeline({
             >
               <Icon name="chevL" size={16} strokeWidth={2.5} />7d
             </button>
-            <div style={{ position: 'relative', display: 'flex' }}>
+            {/* En iPhone, lejos de hoy, el botón da un toque de vibración */}
+            <ConToque on={hoyLejos} onTap={irAHoy}>
               <button
                 onClick={irAHoy}
                 style={{ ...NAV_BTN, background: 'var(--card)', color: 'var(--acc)', fontWeight: 700, boxShadow: '0 1px 3px rgba(0,0,0,.12)' }}
               >
                 Hoy
               </button>
-              {/* iPhone, lejos de hoy: interruptor del sistema invisible sobre el botón; tocarlo da el "toque" */}
-              {toqueConInterruptor && hoyLejos && (
-                <label
-                  aria-hidden="true"
-                  onClick={(e) => {
-                    if (e.target === e.currentTarget) irAHoy();
-                  }}
-                  style={{ position: 'absolute', inset: 0, cursor: 'pointer' }}
-                >
-                  <input type="checkbox" ref={(el) => el && el.setAttribute('switch', '')} style={{ display: 'none' }} />
-                </label>
-              )}
-            </div>
+            </ConToque>
             <button
               onClick={() => slideDays(7)}
               aria-label="7 días después"
