@@ -1004,6 +1004,8 @@ export function ResForm({
   const saldoPendiente = Math.max(0, Number(f.totalAmount || 0) - Number(paidShown || 0));
   // Sin cargo (noches gratis que cubren todo…): no pide "Pagado" y no dice "Cuenta saldada"
   const freeStay = ratesOk && f.totalAmount !== '' && Number(f.totalAmount) <= 0 && !(Number(paidShown) > 0);
+  // Está el botón "¿En Booking figura otro monto?": la lista de personas adicionales no se muestra aparte
+  const adicEnBooking = f.source === 'Booking' && (isNew || bookingCobra) && !freeStay && !multiOn && canPrice && nights > 0;
   const paidOk = multiOn && splitPay ? true : (f.paid !== '' && f.paid !== null) || freeStay;
   const cobroDone = ratesOk && paidOk && !(lateOpen && !f.lateCheckout);
   const showPersonas = personasFijas ? f.companions.length > 0 : multiOn ? selRooms.length > 0 : ((!isHostel || selRoom) && maxG > 1) || f.companions.length > 0;
@@ -2279,7 +2281,8 @@ export function ResForm({
           />
         )}
 
-        {addlCount > 0 && (
+        {/* En Booking no se repite: los sin cargo se destildan en "¿En Booking figura otro monto?" (pedido de Gian) */}
+        {addlCount > 0 && !adicEnBooking && (
           <div style={{ marginTop: 8, borderTop: '1px dashed var(--line)', paddingTop: 8 }}>
             <div
               style={{
