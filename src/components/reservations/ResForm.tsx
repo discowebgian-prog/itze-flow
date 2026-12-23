@@ -2403,7 +2403,7 @@ export function ResForm({
                   onVolver={volverMonto}
                   bonos={bkBonos.map((i) => {
                     const a = (f.pricing.additionals || [])[i] || {};
-                    return { id: i, sinCargo: !!a.bonificada, costo: Math.round((Number(a.ratePerNight) || 0) * nights) };
+                    return { id: i, sinCargo: !!a.bonificada, costo: Number(a.ratePerNight) || 0 };
                   })}
                   onBono={cambiarBono}
                   onMonto={ponerMonto}
@@ -3600,7 +3600,7 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                   return Array.from({ length: Math.min(n, extra) }, (_, i) => ({
                     id: i,
                     sinCargo: i >= (a.cobrados || 0),
-                    costo: Math.round((Number(a.extra) || 0) * booking.nights),
+                    costo: Number(a.extra) || 0,
                   }));
                 })()}
                 onBono={(i) => {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { currency } from '../../lib/dates';
 import { Icon, ic } from '../ui/Icon';
+import { money } from './QuoteInfo';
 
 // ── "¿EN BOOKING FIGURA OTRO MONTO?" ──────────────────────────────────────────
 // Opcional y discreto (como la hora de llegada). Se copia el total que muestra Booking, sin impuestos.
@@ -43,7 +44,7 @@ export function MontoBooking({ total, onOpen, onVolver, onMonto, bonos = [], onB
               data-bono={b.sinCargo ? 'si' : 'no'}
               style={{ ...base, minHeight: 40, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '2px 8px', marginBottom: 6, padding: '4px 10px', borderRadius: 'var(--r-field)', background: 'var(--card)', color: b.sinCargo ? 'var(--c-15803D)' : 'var(--ink)' }}
             >
-              <span>{b.sinCargo ? 'Adicional sin cargo' : `Adicional: ${currency(b.costo)}`}</span>
+              <span>{b.sinCargo ? 'Adicional sin cargo' : `Adicional: ${money(b.costo)}/noche`}</span>
               <button
                 type="button"
                 className="tap"
