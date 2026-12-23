@@ -489,15 +489,20 @@ export function ResForm({
   // El late check-out se suma al total
   const calcTotal = () => calcStayTotal(f.pricing, nights, f.lateCheckout ? Number(f.lateCost) || 0 : 0);
 
+  // El total se recalcula solo cuando cambia algo de la cuenta (tarifa, noches, adicionales, descuento, late check-out).
+  // Al abrir una reserva guardada se respeta su total: pudo haberse escrito a mano.
+  const ultimoCalc = useRef(null);
   useEffect(() => {
     // Con varias habitaciones, el total es la suma de las tarjetas
     if (multiOn) {
+      ultimoCalc.current = groupTotal;
       if (f.totalAmount !== groupTotal) sv('totalAmount', groupTotal);
     } else if (f.pricing.ratePerNight !== '') {
       const t = calcTotal();
-      if (f.totalAmount !== t) {
-        sv('totalAmount', t);
-      }
+      const guardada = ultimoCalc.current === null && !!initial?.id && f.totalAmount !== '' && f.totalAmount !== null && f.totalAmount !== undefined;
+      const cambio = !guardada && ultimoCalc.current !== t;
+      ultimoCalc.current = t;
+      if (cambio && f.totalAmount !== t) sv('totalAmount', t);
     }
   }, [
     f.pricing.ratePerNight,
