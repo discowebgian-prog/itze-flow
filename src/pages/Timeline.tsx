@@ -9,7 +9,7 @@ import { oneDay, dayRange, listY } from '../lib/availability';
 import { groupOf } from '../lib/groups';
 import { cierresEntre, finDe } from '../lib/cierres';
 import { ROOM_TYPES, nightPrice } from '../lib/rates';
-import { toque, toqueIPhone } from '../lib/toque';
+import { toque, toqueConInterruptor } from '../lib/toque';
 import { Icon, ic } from '../components/ui/Icon';
 import { TimelineMobile } from './TimelineMobile';
 import timelineCss from '../styles/timeline.css?raw';
@@ -201,12 +201,17 @@ export function Timeline({
   // Volver a hoy deslizando o con el botón: un toque de vibración cuando la columna de hoy entra entera
   // (y no se repite hasta que haya salido del todo)
   const hoyFuera = useRef(false);
+  const [hoyLejos, setHoyLejos] = useState(false); // lo mismo, para dibujar el interruptor del iPhone
   const checkHoy = (sc) => {
     const x = SPAN * COL - sc.scrollLeft; // dónde empieza la columna de hoy en lo que se ve
     const W = sc.clientWidth - LABEL;
-    if (x + COL <= 0 || x >= W) hoyFuera.current = true;
+    if (x + COL <= 0 || x >= W) {
+      hoyFuera.current = true;
+      setHoyLejos(true);
+    }
     else if (hoyFuera.current && x >= -1 && x + COL <= W + 1) {
       hoyFuera.current = false;
+      setHoyLejos(false);
       if (!dragRef.current) toque();
     }
   };
@@ -623,6 +628,21 @@ export function Timeline({
     navAnim.current = requestAnimationFrame(step);
   };
 
+  const irAHoy = () => {
+    // Hoy queda a la izquierda (con 2 días antes); si está lejos, va directo
+    const sc = scrollRef.current;
+    if (!sc) return;
+    cancelAnimationFrame(navAnim.current);
+    const left = (SPAN - 2) * COL;
+    // Si venía con envión, primero se frena (si no, el iPhone sigue de largo)
+    sc.style.overflowX = 'hidden';
+    setTimeout(() => {
+      sc.style.overflowX = 'auto';
+      if (Math.abs(sc.scrollLeft - left) > 30 * COL) sc.scrollLeft = left;
+      else sc.scrollTo({ left, behavior: 'smooth' });
+    }, 80);
+  };
+
   // Deslizar la fila de los días (y en la compu, toda la grilla con el mouse) cambia las fechas
   const onMove = (e) => {
     if (!hdrDrag) return;
@@ -716,26 +736,26 @@ export function Timeline({
             >
               <Icon name="chevL" size={16} strokeWidth={2.5} />7d
             </button>
-            <button
-              onClick={() => {
-                // Hoy queda a la izquierda (con 2 días antes); si está lejos, va directo
-                const sc = scrollRef.current;
-                if (!sc) return;
-                if (hoyFuera.current) toqueIPhone();
-                cancelAnimationFrame(navAnim.current);
-                const left = (SPAN - 2) * COL;
-                // Si venía con envión, primero se frena (si no, el iPhone sigue de largo)
-                sc.style.overflowX = 'hidden';
-                setTimeout(() => {
-                  sc.style.overflowX = 'auto';
-                  if (Math.abs(sc.scrollLeft - left) > 30 * COL) sc.scrollLeft = left;
-                  else sc.scrollTo({ left, behavior: 'smooth' });
-                }, 80);
-              }}
-              style={{ ...NAV_BTN, background: 'var(--card)', color: 'var(--acc)', fontWeight: 700, boxShadow: '0 1px 3px rgba(0,0,0,.12)' }}
-            >
-              Hoy
-            </button>
+            <div style={{ position: 'relative', display: 'flex' }}>
+              <button
+                onClick={irAHoy}
+                style={{ ...NAV_BTN, background: 'var(--card)', color: 'var(--acc)', fontWeight: 700, boxShadow: '0 1px 3px rgba(0,0,0,.12)' }}
+              >
+                Hoy
+              </button>
+              {/* iPhone, lejos de hoy: interruptor del sistema invisible sobre el botón; tocarlo da el "toque" */}
+              {toqueConInterruptor && hoyLejos && (
+                <label
+                  aria-hidden="true"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) irAHoy();
+                  }}
+                  style={{ position: 'absolute', inset: 0, cursor: 'pointer' }}
+                >
+                  <input type="checkbox" ref={(el) => el && el.setAttribute('switch', '')} style={{ display: 'none' }} />
+                </label>
+              )}
+            </div>
             <button
               onClick={() => slideDays(7)}
               aria-label="7 días después"
