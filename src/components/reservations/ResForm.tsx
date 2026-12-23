@@ -2281,7 +2281,7 @@ export function ResForm({
           />
         )}
 
-        {/* En Booking no se repite: los sin cargo se destildan en "¿En Booking figura otro monto?" (pedido de Gian) */}
+        {/* En Booking no se repite: la bonificación se quita en "¿En Booking figura otro monto?" (pedido de Gian) */}
         {addlCount > 0 && !adicEnBooking && (
           <div style={{ marginTop: 8, borderTop: '1px dashed var(--line)', paddingTop: 8 }}>
             <div
@@ -2403,7 +2403,7 @@ export function ResForm({
                   onVolver={volverMonto}
                   bonos={bkBonos.map((i) => {
                     const a = (f.pricing.additionals || [])[i] || {};
-                    return { id: i, label: `Persona ${i + 1}`, sinCargo: !!a.bonificada, costo: Math.round((Number(a.ratePerNight) || 0) * nights) };
+                    return { id: i, sinCargo: !!a.bonificada, costo: Math.round((Number(a.ratePerNight) || 0) * nights) };
                   })}
                   onBono={cambiarBono}
                   onMonto={ponerMonto}
@@ -3599,7 +3599,6 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                   const extra = a.guests - 2;
                   return Array.from({ length: Math.min(n, extra) }, (_, i) => ({
                     id: i,
-                    label: `Persona ${extra - n + i + 1}`,
                     sinCargo: i >= (a.cobrados || 0),
                     costo: Math.round((Number(a.extra) || 0) * booking.nights),
                   }));
