@@ -35,7 +35,8 @@ import {
   SHARED_LABELS,
 } from '../../lib/groups';
 import { DocLink } from '../ui/DocLink';
-import { BOOKING_PAGO, bookingPayout, payoutText } from '../../lib/booking';
+import { BOOKING_PAGO, bookingPayout, payoutText, pricingConMonto } from '../../lib/booking';
+import { MontoBooking } from './MontoBooking';
 import { LatePicker } from './LatePicker';
 import { LATE_COLORS } from '../ui/LateBadge';
 import { GROUP_COLORS } from '../ui/GroupBadge';
@@ -899,6 +900,31 @@ export function ResForm({
   // Lo cobra Booking y está todo cubierto: en vez de los botones de cobro, el recuadro de Booking
   const bookingCobra =
     f.source === 'Booking' && f.paymentMethod === BOOKING_PAGO && Number(f.paid) >= (Number(f.totalAmount) || 0);
+  // ── "¿En Booking figura otro monto?" (opcional): se copia el total de Booking y la tarifa se ajusta sola ──
+  // Lo de antes queda guardado al abrir, para poder volver con la ✕. Si cambian fechas, habitación o personas, se cierra.
+  const bkKey = [f.checkIn, f.checkOut, f.room, f.totalGuests].join('|');
+  const bkAntes = useRef(null);
+  const [bkMonto, setBkMonto] = useState(false); // hay un monto de Booking puesto: lo pagado lo sigue
+  useEffect(() => setBkMonto(false), [bkKey]);
+  const ponerMonto = (monto) => {
+    const antes = bkAntes.current;
+    if (!antes) return;
+    if (monto === null) {
+      setBkMonto(false);
+      setRateAuto(antes.rateAuto);
+      setF((x) => ({ ...x, pricing: antes.pricing, totalAmount: antes.totalAmount, paid: antes.paid }));
+      return;
+    }
+    const pricing = pricingConMonto(antes.pricing, nights, f.lateCheckout ? Number(f.lateCost) || 0 : 0, monto);
+    setBkMonto(true);
+    setRateAuto(false);
+    setF((x) => ({ ...x, pricing, totalAmount: monto, paid: monto }));
+  };
+  // Al editar, lo pagado no sigue al total (una extensión puede cobrarse acá), salvo con el monto de Booking puesto
+  useEffect(() => {
+    if (isNew || !bkMonto || f.source !== 'Booking' || f.paymentMethod !== BOOKING_PAGO) return;
+    if (f.paid !== f.totalAmount) setF((x) => ({ ...x, paid: x.totalAmount }));
+  }, [isNew, bkMonto, f.source, f.paymentMethod, f.totalAmount, f.paid]);
   const picking = !f.checkOut; // entrada tocada, falta la salida: lo de abajo queda atenuado
   const roomsDone =
     nights > 0 && (!isHostel || (multiOn ? selRooms.length > 1 && !!titularRoom : !!f.room));
@@ -1961,6 +1987,7 @@ export function ResForm({
           isGroup={isGroupNew}
           roomQuote={roomQuote}
           cardMatches={cardMatches}
+          booking={f.source === 'Booking' && canPrice && nights > 0 ? { nights, late: roomLate, pricing: roomPricing, key: `${f.checkIn}|${f.checkOut}` } : null}
         />
       )}
 
@@ -2337,6 +2364,14 @@ export function ResForm({
                   ? `Booking nos transfiere el total el ${payoutText(bookingPayout(f.checkOut))}. El monto exacto está en Booking; la comisión se le paga aparte.`
                   : 'Booking nos transfiere el total el jueves siguiente a la salida. El monto exacto está en Booking; la comisión se le paga aparte.'}
               </div>
+              {!multiOn && canPrice && nights > 0 && (
+                <MontoBooking
+                  key={bkKey}
+                  total={Number(f.totalAmount) || 0}
+                  onOpen={() => (bkAntes.current = { pricing: f.pricing, rateAuto, totalAmount: f.totalAmount, paid: f.paid })}
+                  onMonto={ponerMonto}
+                />
+              )}
             </div>
           </div>
         )}
@@ -3336,7 +3371,7 @@ function ReadBox({ label, value }) {
 // ── REPARTO POR HABITACIÓN (reserva de varias habitaciones) ──────────────────
 // Una tarjeta por habitación: dónde duerme el titular, huéspedes, acompañantes,
 // tarifa (si no se carga, usa la tarifa base) y, si se cobra por separado, su Pagado.
-function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, splitPay, isGroup, roomQuote, cardMatches }) {
+function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, splitPay, isGroup, roomQuote, cardMatches, booking = null }) {
   const inputSt = {
     width: '100%',
     minWidth: 0,
@@ -3351,6 +3386,7 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
     boxSizing: 'border-box',
   };
   const lbl = { display: 'block', fontSize: 10.5, fontWeight: 700, color: 'var(--mut)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 };
+  const bkAntes = useRef({}); // Booking con otro monto: cómo estaba cada habitación antes
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ fontSize: 11, fontWeight: 800, color: GROUP_COLORS.txt, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.4 }}>
@@ -3513,6 +3549,25 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
               <span style={{ color: 'var(--mut)', fontWeight: 600 }}>Total {id}</span>
               <span style={{ fontWeight: 900, color: 'var(--ink)' }}>{currency(total)}</span>
             </div>
+            {booking && a.rate !== '' && (
+              <MontoBooking
+                key={`${booking.key}|${a.guests}`}
+                total={total}
+                onOpen={() => (bkAntes.current[id] = { rate: a.rate, extra: a.extra, auto: a.auto })}
+                onMonto={(monto) => {
+                  const antes = bkAntes.current[id];
+                  if (!antes) return;
+                  if (monto === null) return setA(id, antes);
+                  // En la tarjeta los sin cargo salen solos de las personas: se ajusta la tarifa (y el adicional si no entra)
+                  const p = booking.pricing(id);
+                  const pagan = p.additionals.filter((x) => !x.bonificada);
+                  const con = (extra) =>
+                    Math.round(((monto - booking.late - pagan.length * Math.round((Number(extra) || 0) * booking.nights)) / booking.nights) * 100) / 100;
+                  const entra = con(antes.extra) > 0;
+                  setA(id, { rate: con(entra ? antes.extra : 0), extra: entra ? antes.extra : 0, auto: false });
+                }}
+              />
+            )}
 
             {splitPay && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end', marginTop: 8 }}>
