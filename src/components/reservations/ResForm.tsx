@@ -35,7 +35,8 @@ import {
   SHARED_LABELS,
 } from '../../lib/groups';
 import { DocLink } from '../ui/DocLink';
-import { BOOKING_PAGO, bookingPayout, payoutText } from '../../lib/booking';
+import { BOOKING_PAGO, bookingPayout, payoutText, pricingConMonto } from '../../lib/booking';
+import { MontoBooking } from './MontoBooking';
 import { LatePicker } from './LatePicker';
 import { LATE_COLORS } from '../ui/LateBadge';
 import { GROUP_COLORS } from '../ui/GroupBadge';
@@ -275,7 +276,8 @@ export function ResForm({
     const rate = a.rate !== null && a.rate !== undefined ? a.rate : '';
     const count = Math.max(0, (a.guests || 1) - 2);
     // Regla de menores y adicionales: las últimas quedan bonificadas
-    const bonus = bonusOf(a.guests, kidsOf(a.companions)).total;
+    // (menos las que Booking sí cobra: a.cobrados)
+    const bonus = Math.max(0, bonusOf(a.guests, kidsOf(a.companions)).total - (a.cobrados || 0));
     return {
       ...f.pricing,
       ratePerNight: rate,
@@ -314,6 +316,7 @@ export function ResForm({
   const cardMatches = (a, q) =>
     !!q &&
     !q.missing &&
+    !a.cobrados &&
     pricingMatches(
       {
         ratePerNight: a.rate,
@@ -899,6 +902,57 @@ export function ResForm({
   // Lo cobra Booking y está todo cubierto: en vez de los botones de cobro, el recuadro de Booking
   const bookingCobra =
     f.source === 'Booking' && f.paymentMethod === BOOKING_PAGO && Number(f.paid) >= (Number(f.totalAmount) || 0);
+  // ── "¿En Booking figura otro monto?" (opcional): se copia el total de Booking y la tarifa se ajusta sola ──
+  // Lo de antes queda guardado al abrir, para poder volver con la ✕. Si cambian fechas, habitación o personas, se cierra.
+  const bkKey = [f.checkIn, f.checkOut, f.room, f.totalGuests].join('|');
+  const bkAntes = useRef(null);
+  const [bkBonos, setBkBonos] = useState([]); // qué personas se pueden destildar
+  const [bkMonto, setBkMonto] = useState(false); // hay un monto de Booking puesto: lo pagado lo sigue
+  useEffect(() => setBkMonto(false), [bkKey]);
+  const bkLate = f.lateCheckout ? Number(f.lateCost) || 0 : 0;
+  const ponerPrecio = (pricing) => {
+    const total = calcStayTotal(pricing, nights, bkLate);
+    setBkMonto(true);
+    // Si quedó igual al tarifario, lo sigue como antes
+    setRateAuto(quoteOk && pricingMatches(pricing, quote) ? bkAntes.current.rateAuto : false);
+    setF((x) => ({ ...x, pricing, totalAmount: total, paid: total }));
+  };
+  const abrirMonto = () => {
+    // Personas sin cargo: las que están bonificadas y, si ya se destildó alguna, las que el tarifario bonifica
+    const ads = (f.pricing.additionals || []).slice(0, addlCount);
+    const n = Math.max(ads.filter((a) => a.bonificada).length, quoteOk ? quote.bonusGuests || 0 : 0);
+    const cuales = ads.map((a, i) => i).filter((i) => ads[i].bonificada);
+    for (let i = ads.length - 1; i >= 0 && cuales.length < n; i--) if (!cuales.includes(i)) cuales.push(i);
+    bkAntes.current = { pricing: f.pricing, base: f.pricing, rateAuto, totalAmount: f.totalAmount, paid: f.paid };
+    setBkBonos(cuales.sort((a, b) => a - b));
+  };
+  const volverMonto = () => {
+    const antes = bkAntes.current;
+    setBkMonto(false);
+    setRateAuto(antes.rateAuto);
+    setF((x) => ({ ...x, pricing: antes.pricing, totalAmount: antes.totalAmount, paid: antes.paid }));
+  };
+  // Tildar / destildar una persona sin cargo: el resto de la tarifa queda como estaba
+  const cambiarBono = (i) => {
+    const antes = bkAntes.current;
+    const ahora = f.pricing.additionals || [];
+    const precio = Math.max(0, ...ahora.map((a) => Number(a.ratePerNight) || 0)) || (quoteOk ? quote.extraAvg : 0);
+    antes.base = {
+      ...antes.pricing,
+      additionals: ahora.map((a, j) => (j === i ? { ...a, bonificada: !a.bonificada, ratePerNight: Number(a.ratePerNight) || precio } : a)),
+    };
+    ponerPrecio(antes.base);
+  };
+  // Otro monto: null (campo vacío) vuelve a la tarifa con las personas como quedaron tildadas
+  const ponerMonto = (monto) => {
+    const { base } = bkAntes.current;
+    ponerPrecio(monto === null ? base : pricingConMonto(base, nights, bkLate, monto));
+  };
+  // Al editar, lo pagado no sigue al total (una extensión puede cobrarse acá), salvo con el monto de Booking puesto
+  useEffect(() => {
+    if (isNew || !bkMonto || f.source !== 'Booking' || f.paymentMethod !== BOOKING_PAGO) return;
+    if (f.paid !== f.totalAmount) setF((x) => ({ ...x, paid: x.totalAmount }));
+  }, [isNew, bkMonto, f.source, f.paymentMethod, f.totalAmount, f.paid]);
   const picking = !f.checkOut; // entrada tocada, falta la salida: lo de abajo queda atenuado
   const roomsDone =
     nights > 0 && (!isHostel || (multiOn ? selRooms.length > 1 && !!titularRoom : !!f.room));
@@ -950,6 +1004,8 @@ export function ResForm({
   const saldoPendiente = Math.max(0, Number(f.totalAmount || 0) - Number(paidShown || 0));
   // Sin cargo (noches gratis que cubren todo…): no pide "Pagado" y no dice "Cuenta saldada"
   const freeStay = ratesOk && f.totalAmount !== '' && Number(f.totalAmount) <= 0 && !(Number(paidShown) > 0);
+  // Está el botón "¿En Booking figura otro monto?": la lista de personas adicionales no se muestra aparte
+  const adicEnBooking = f.source === 'Booking' && (isNew || bookingCobra) && !freeStay && !multiOn && canPrice && nights > 0;
   const paidOk = multiOn && splitPay ? true : (f.paid !== '' && f.paid !== null) || freeStay;
   const cobroDone = ratesOk && paidOk && !(lateOpen && !f.lateCheckout);
   const showPersonas = personasFijas ? f.companions.length > 0 : multiOn ? selRooms.length > 0 : ((!isHostel || selRoom) && maxG > 1) || f.companions.length > 0;
@@ -1961,6 +2017,7 @@ export function ResForm({
           isGroup={isGroupNew}
           roomQuote={roomQuote}
           cardMatches={cardMatches}
+          booking={f.source === 'Booking' && canPrice && nights > 0 ? { nights, late: roomLate, pricing: roomPricing, key: `${f.checkIn}|${f.checkOut}` } : null}
         />
       )}
 
@@ -2224,7 +2281,8 @@ export function ResForm({
           />
         )}
 
-        {addlCount > 0 && (
+        {/* En Booking no se repite: la bonificación se quita en "¿En Booking figura otro monto?" (pedido de Gian) */}
+        {addlCount > 0 && !adicEnBooking && (
           <div style={{ marginTop: 8, borderTop: '1px dashed var(--line)', paddingTop: 8 }}>
             <div
               style={{
@@ -2337,6 +2395,20 @@ export function ResForm({
                   ? `Booking nos transfiere el total el ${payoutText(bookingPayout(f.checkOut))}. El monto exacto está en Booking; la comisión se le paga aparte.`
                   : 'Booking nos transfiere el total el jueves siguiente a la salida. El monto exacto está en Booking; la comisión se le paga aparte.'}
               </div>
+              {!multiOn && canPrice && nights > 0 && (
+                <MontoBooking
+                  key={bkKey}
+                  total={Number(f.totalAmount) || 0}
+                  onOpen={abrirMonto}
+                  onVolver={volverMonto}
+                  bonos={bkBonos.map((i) => {
+                    const a = (f.pricing.additionals || [])[i] || {};
+                    return { id: i, sinCargo: !!a.bonificada, costo: Number(a.ratePerNight) || 0 };
+                  })}
+                  onBono={cambiarBono}
+                  onMonto={ponerMonto}
+                />
+              )}
             </div>
           </div>
         )}
@@ -3336,7 +3408,7 @@ function ReadBox({ label, value }) {
 // ── REPARTO POR HABITACIÓN (reserva de varias habitaciones) ──────────────────
 // Una tarjeta por habitación: dónde duerme el titular, huéspedes, acompañantes,
 // tarifa (si no se carga, usa la tarifa base) y, si se cobra por separado, su Pagado.
-function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, splitPay, isGroup, roomQuote, cardMatches }) {
+function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, splitPay, isGroup, roomQuote, cardMatches, booking = null }) {
   const inputSt = {
     width: '100%',
     minWidth: 0,
@@ -3351,6 +3423,7 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
     boxSizing: 'border-box',
   };
   const lbl = { display: 'block', fontSize: 10.5, fontWeight: 700, color: 'var(--mut)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 };
+  const bkAntes = useRef({}); // Booking con otro monto: cómo estaba cada habitación antes
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ fontSize: 11, fontWeight: 800, color: GROUP_COLORS.txt, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.4 }}>
@@ -3369,6 +3442,7 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
           const cur = a.companions || [];
           setA(id, {
             guests: n,
+            cobrados: 0,
             companions:
               cur.length < need
                 ? [...cur, ...Array.from({ length: need - cur.length }, () => ({ name: '', phone: '' }))]
@@ -3481,7 +3555,7 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                 onChange={(e) => setA(id, { rate: e.target.value === '' ? '' : Number(e.target.value), auto: false })}
                 style={inputSt}
               />
-              {q && <QuoteInfo q={q} matches={qMatch} onUse={() => setA(id, { auto: true })} />}
+              {q && <QuoteInfo q={q} matches={qMatch} onUse={() => setA(id, { auto: true, cobrados: 0 })} />}
             </div>
             {a.guests > 2 && (
               <div style={{ marginTop: 8 }}>
@@ -3497,11 +3571,12 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
                 {(() => {
                   const extra = a.guests - 2;
                   const bonus = bonusOf(a.guests, kidsOf(a.companions));
-                  const pay = extra - bonus.total;
+                  const cobrados = Math.min(a.cobrados || 0, bonus.total); // sin cargo en el tarifario, pero Booking las cobra
+                  const pay = extra - bonus.total + cobrados;
                   return (
                     <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 4 }}>
                       {extra === 1 ? '1 persona extra' : `${extra} personas extra`} (la tarifa incluye 2)
-                      {bonus.total > 0 ? ` · ${sinCargoText(bonus)}` : ''}
+                      {bonus.total > 0 && !cobrados ? ` · ${sinCargoText(bonus)}` : bonus.total > cobrados ? ` · ${bonus.total - cobrados} sin cargo` : ''}
                       {Number(a.extra) > 0 && pay > 0 ? ` · +${currency(Number(a.extra) * pay)} por noche` : ''}
                     </div>
                   );
@@ -3513,6 +3588,40 @@ function RoomCards({ rooms, alloc, setA, titularRoom, titularName, roomTotal, sp
               <span style={{ color: 'var(--mut)', fontWeight: 600 }}>Total {id}</span>
               <span style={{ fontWeight: 900, color: 'var(--ink)' }}>{currency(total)}</span>
             </div>
+            {booking && a.rate !== '' && (
+              <MontoBooking
+                key={`${booking.key}|${a.guests}`}
+                total={total}
+                onOpen={() => (bkAntes.current[id] = { rate: a.rate, extra: a.extra, auto: a.auto, cobrados: a.cobrados || 0 })}
+                onVolver={() => setA(id, bkAntes.current[id])}
+                bonos={(() => {
+                  const n = bonusOf(a.guests, kidsOf(a.companions)).total;
+                  const extra = a.guests - 2;
+                  return Array.from({ length: Math.min(n, extra) }, (_, i) => ({
+                    id: i,
+                    sinCargo: i >= (a.cobrados || 0),
+                    costo: Number(a.extra) || 0,
+                  }));
+                })()}
+                onBono={(i) => {
+                  const ya = a.cobrados || 0;
+                  const antes = bkAntes.current[id];
+                  const cobrados = i >= ya ? ya + 1 : ya - 1;
+                  setA(id, { rate: antes.rate, extra: antes.extra, cobrados, auto: cobrados ? false : antes.auto });
+                }}
+                onMonto={(monto) => {
+                  const antes = bkAntes.current[id];
+                  if (monto === null) return setA(id, { rate: antes.rate, extra: antes.extra, auto: a.cobrados ? false : antes.auto });
+                  // En la tarjeta los sin cargo salen solos de las personas: se ajusta la tarifa (y el adicional si no entra)
+                  const p = booking.pricing(id);
+                  const pagan = p.additionals.filter((x) => !x.bonificada);
+                  const con = (extra) =>
+                    Math.round(((monto - booking.late - pagan.length * Math.round((Number(extra) || 0) * booking.nights)) / booking.nights) * 100) / 100;
+                  const entra = con(antes.extra) > 0;
+                  setA(id, { rate: con(entra ? antes.extra : 0), extra: entra ? antes.extra : 0, auto: false });
+                }}
+              />
+            )}
 
             {splitPay && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end', marginTop: 8 }}>

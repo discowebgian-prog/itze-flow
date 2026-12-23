@@ -7,6 +7,7 @@
 // al 100% con forma de pago 'booking'. Las ya cargadas antes del cambio se revisan a
 // mano con el tilde "Cobrado por Booking" (lista "Booking por revisar" de Inicio).
 // Las viejas con 'vcc' quedan como estaban (las cobró el hostel con la tarjeta).
+import { calcStayTotal } from './reservations';
 import { parseD, fmt, addDays } from './dates';
 
 export const BOOKING_PAGO = 'booking';
@@ -60,4 +61,31 @@ export function proximasTransferencias(reservations, hoy, cuantas = 3) {
   return Object.values(porJueves)
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
     .slice(0, cuantas);
+}
+
+// ── EN BOOKING FIGURA OTRO MONTO ──────────────────────────────────────────────
+// Devuelve el pricing que da exactamente `monto` (total de la estadía, sin impuestos).
+// 1. Si la diferencia es de adicionales con o sin cargo, solo cambia cuáles están bonificados.
+// 2. Si no, se ajusta la tarifa por noche (el descuento ya queda dentro del monto).
+export function pricingConMonto(pricing, nights, lateCost, monto) {
+  const total = Math.round(Number(monto) || 0);
+  if (!pricing || nights <= 0 || total <= 0) return pricing;
+  const da = (p) => calcStayTotal(p, nights, lateCost) === total;
+  if (da(pricing)) return pricing;
+  const ads = pricing.additionals || [];
+  const precio = Math.max(0, ...ads.map((a) => Number(a.ratePerNight) || 0));
+  if (precio > 0) {
+    for (let pagan = 0; pagan <= ads.length; pagan++) {
+      const p = { ...pricing, additionals: ads.map((a, i) => ({ ...a, ratePerNight: precio, bonificada: i >= pagan })) };
+      if (da(p)) return p;
+    }
+  }
+  const sinDesc = { ...pricing, discountType: 'ninguno', discountValue: '', discountReason: '' };
+  const conTarifa = (p) => {
+    const fijo = calcStayTotal({ ...p, ratePerNight: 0 }, nights, lateCost); // adicionales + late check-out
+    return { ...p, ratePerNight: Math.round(((total - fijo) / nights) * 100) / 100 };
+  };
+  const conAds = conTarifa(sinDesc);
+  // Un monto menor que los adicionales: van sin cargo
+  return conAds.ratePerNight > 0 ? conAds : conTarifa({ ...sinDesc, additionals: ads.map((a) => ({ ...a, bonificada: true })) });
 }
