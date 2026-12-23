@@ -32,6 +32,7 @@ import { Toast } from '../../components/ui/Toast';
 import { Quoter } from '../../components/Quoter';
 import { ResForm } from '../../components/reservations/ResForm';
 import { ResDrawer } from '../../components/reservations/ResDrawer';
+import { ConToque } from '../../components/ui/ConToque';
 import { puede } from '../../lib/roles';
 import { prepRes, soloContacto } from '../../lib/resDb';
 import { extensionDe } from '../../lib/reservations';
@@ -186,7 +187,8 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const puedeMarcar = own && libre; // ese día los dueños tildan las tareas
 
   // ── confirmación (en vez de confirm()) ──────────────────────────────────────
-  const confirmar = (text, yes = 'Sí') => new Promise((resolve) => setAsk({ text, yes, resolve }));
+  // conToque: en iPhone, el "Sí" da un toque de vibración (check-in y check-out)
+  const confirmar = (text, yes = 'Sí', conToque = false) => new Promise((resolve) => setAsk({ text, yes, resolve, conToque }));
   const fail = (err) => { notifyError(err, 'guardar'); refresh(); };
   const patchLocal = (key, fn) => setData((d) => ({ ...d, [key]: fn(d[key]) }));
 
@@ -306,7 +308,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   async function hacerCheckIn(x) {
     const lista = Array.isArray(x) ? x : [x];
     setDrawerId(null);
-    if (!(await confirmar('¿Ya llegó ' + nombreDe(lista) + '?', 'Sí, hacer check-in'))) return;
+    if (!(await confirmar('¿Ya llegó ' + nombreDe(lista) + '?', 'Sí, hacer check-in', true))) return;
     if (await rpcTodas('equipo_checkin', lista, 'hacer el check-in')) { vib(30); notify('Check-in hecho · ' + nombreDe(lista)); }
   }
   async function hacerCheckOut(x) {
@@ -314,7 +316,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     setDrawerId(null);
     const aviso = avisoDeuda(lista);
     const txt = aviso ? aviso + ' ¿Hacer el check-out igual?' : '¿Ya salió ' + nombreDe(lista) + '?';
-    if (!(await confirmar(txt, 'Sí, hacer check-out'))) return;
+    if (!(await confirmar(txt, 'Sí, hacer check-out', true))) return;
     if (await rpcTodas('equipo_checkout', lista, 'hacer el check-out')) { vib(30); notify('Check-out hecho · ' + nombreDe(lista)); }
   }
   // Cobro (una habitación o un grupo): lo que le toca a cada una, con un solo cartelito al final
@@ -330,6 +332,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       hecho += p.monto;
     }
     await load();
+    vib(30);
     notify('Cobro guardado · ' + money(hecho));
     return true;
   }
@@ -530,7 +533,9 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
               {fr.rate ? <div className="muted rfd">Tarifa para {fr.rate.guests} personas{fr.rate.extra ? ' · ' + money(fr.rate.extra) + ' por persona adicional' : ''}</div> : null}
               {fr.sucia ? <>
                 <div className="muted rfd">Se fueron el {oneDay(fr.sucia)} y quedó sin marcar.</div>
-                <button className="rbtn" onClick={(e) => { e.stopPropagation(); markRoom({ room: fr.id, num: fr.n, ready_at: null }, 'lista'); }}><I n="circ" /> Marcar como lista</button>
+                <ConToque style={{ width: 'fit-content' }} onTap={() => markRoom({ room: fr.id, num: fr.n, ready_at: null }, 'lista')}>
+                  <button className="rbtn" onClick={(e) => { e.stopPropagation(); markRoom({ room: fr.id, num: fr.n, ready_at: null }, 'lista'); }}><I n="circ" /> Marcar como lista</button>
+                </ConToque>
               </> : null}
             </div>
           ))}
@@ -604,20 +609,20 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       let act;
       if (role === 'mary') {
         if (ok) act = <button className="rbtn ok" onClick={() => markRoom(r, 'lista')}><I n="tick" /> {doneTxt}</button>;
-        else if (hasOut && !out) act = <button className="rbtn" onClick={() => markRoom(r, 'salieron')}><I n="circ" /> Marcar que salieron</button>;
+        else if (hasOut && !out) act = <ConToque style={{ width: 'fit-content' }} onTap={() => markRoom(r, 'salieron')}><button className="rbtn" onClick={() => markRoom(r, 'salieron')}><I n="circ" /> Marcar que salieron</button></ConToque>;
         else act = <>
           {out ? <><button className="rbtn ok" onClick={() => markRoom(r, 'salieron')}><I n="tick" /> {outTxt}</button><div className="rwash"><I n="drop" /> Saca sábanas y toallas y ponlas a lavar :)</div></> : null}
-          <button className="rbtn" onClick={() => markRoom(r, 'lista')}><I n="circ" /> {est ? (lin ? 'Marcar cambio hecho' : 'Marcar repaso hecho') : 'Marcar como lista'}</button>
+          <ConToque style={{ width: 'fit-content' }} onTap={() => markRoom(r, 'lista')}><button className="rbtn" onClick={() => markRoom(r, 'lista')}><I n="circ" /> {est ? (lin ? 'Marcar cambio hecho' : 'Marcar repaso hecho') : 'Marcar como lista'}</button></ConToque>
         </>;
       } else {
         // Los dueños también la pueden dejar lista (cuando limpian ellos)
         const listaTxt = est ? (lin ? 'Marcar cambio hecho' : 'Marcar repaso hecho') : 'Marcar como lista';
         if (ok) act = <button className="rbtn ok" onClick={() => markRoom(r, 'lista')}><I n="tick" /> {out ? outTxt + ' · ' : ''}{doneTxt}</button>;
-        else if (hasOut && !out) act = <><div className="ack">Todavía no salen</div><button className="rbtn g" onClick={() => markRoom(r, 'salieron')}><I n="rout" /> Marcar que salieron</button></>;
+        else if (hasOut && !out) act = <><div className="ack">Todavía no salen</div><ConToque style={{ width: 'fit-content' }} onTap={() => markRoom(r, 'salieron')}><button className="rbtn g" onClick={() => markRoom(r, 'salieron')}><I n="rout" /> Marcar que salieron</button></ConToque></>;
         else act = <>
           {out ? <button className="rbtn ok" onClick={() => markRoom(r, 'salieron')}><I n="tick" /> {outTxt}</button> : null}
           <div className="ack">{out ? 'Falta dejarla lista' : est ? (lin ? 'Cambio pendiente' : 'Repaso pendiente') : 'Todavía no está lista'}</div>
-          <button className="rbtn" onClick={() => markRoom(r, 'lista')}><I n="circ" /> {listaTxt}</button>
+          <ConToque style={{ width: 'fit-content' }} onTap={() => markRoom(r, 'lista')}><button className="rbtn" onClick={() => markRoom(r, 'lista')}><I n="circ" /> {listaTxt}</button></ConToque>
         </>;
       }
       // "Hacer Check-in": un solo botón, cuando la habitación está lista. Abre la reserva (saldo, documento y check-in).
@@ -862,7 +867,9 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         <div className="sheet on" onClick={(e) => { if (e.target === e.currentTarget) { ask.resolve(false); setAsk(null); } }}>
           <div className="fdbox">
             <div className="fdt" style={{ fontSize: 22 }}>{ask.text}</div>
-            <button className="btn fdbig" style={{ marginTop: 22 }} onClick={() => { ask.resolve(true); setAsk(null); }}>{ask.yes}</button>
+            <ConToque on={!!ask.conToque} onTap={() => { ask.resolve(true); setAsk(null); }}>
+              <button className="btn fdbig" style={{ marginTop: 22 }} onClick={() => { ask.resolve(true); setAsk(null); }}>{ask.yes}</button>
+            </ConToque>
             <button className="btn g fdbig" onClick={() => { ask.resolve(false); setAsk(null); }}>Cancelar</button>
           </div>
         </div>

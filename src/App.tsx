@@ -24,6 +24,8 @@ import appLayoutCss from './styles/app-layout.css?raw';
 import { AnimatePresence, motion } from 'motion/react';
 import { Backdrop, PopCard, SPRING_POP, SPRING_SHEET } from './components/ui/Motion';
 import { Toast, OfflineBanner, useOnline } from './components/ui/Toast';
+import { toque } from './lib/toque';
+import { ConToque } from './components/ui/ConToque';
 import { notify, notifyError, humanError, SAVED, checkInText, checkOutText, deleteText, afterCheckIn, afterCheckOut, afterPay, describeChange, describeChanges } from './lib/voice';
 import { WhoAmI } from './components/ui/WhoAmI';
 import { getDeviceName, setDeviceName } from './lib/device';
@@ -841,6 +843,7 @@ export default function AppMejorada() {
     };
     setRes((prev) => prev.map(apply));
     setDrawer((prev) => (prev ? apply(prev) : prev));
+    toque();
     notify(afterPay(pagos.map((p) => p.id), res.map(apply)), 'ok', { center: true });
     return true;
   };
@@ -968,6 +971,7 @@ export default function AppMejorada() {
       notifyError(error, 'hacer el check-in');
       return;
     }
+    toque();
     notify(afterCheckIn(after.filter((x) => ids.includes(x.id)), after), 'ok', { center: true });
   };
 
@@ -997,6 +1001,7 @@ export default function AppMejorada() {
       notifyError(error, 'hacer el check-out');
       return;
     }
+    toque();
     notify(afterCheckOut(before, res), 'ok', { center: true });
   };
 
@@ -1726,22 +1731,24 @@ export default function AppMejorada() {
                 >
                   Cancelar
                 </button>
-                <button
-                  onClick={() => confCI(new Date().toISOString())}
-                  style={{
-                    flex: 1,
-                    padding: '10px',
-                    background: 'var(--c-10B981)',
-                    border: 'none',
-                    borderRadius: 8,
-                    fontFamily: 'inherit',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    color: '#fff',
-                  }}
-                >
-                  ✓ Check-in
-                </button>
+                <ConToque style={{ flex: 1 }} onTap={() => confCI(new Date().toISOString())}>
+                  <button
+                    onClick={() => confCI(new Date().toISOString())}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      background: 'var(--c-10B981)',
+                      border: 'none',
+                      borderRadius: 8,
+                      fontFamily: 'inherit',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      color: '#fff',
+                    }}
+                  >
+                    ✓ Check-in
+                  </button>
+                </ConToque>
               </div>
             </div>
           </PopCard>
@@ -1819,22 +1826,24 @@ export default function AppMejorada() {
                 >
                   Cancelar
                 </button>
-                <button
-                  onClick={() => confCO(new Date().toISOString())}
-                  style={{
-                    flex: 1,
-                    padding: '10px',
-                    background: 'var(--c-F59E0B)',
-                    border: 'none',
-                    borderRadius: 8,
-                    fontFamily: 'inherit',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    color: '#fff',
-                  }}
-                >
-                  📤 Check-out
-                </button>
+                <ConToque style={{ flex: 1 }} onTap={() => confCO(new Date().toISOString())}>
+                  <button
+                    onClick={() => confCO(new Date().toISOString())}
+                    style={{
+                      flex: 1,
+                      padding: '10px',
+                      background: 'var(--c-F59E0B)',
+                      border: 'none',
+                      borderRadius: 8,
+                      fontFamily: 'inherit',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      color: '#fff',
+                    }}
+                  >
+                    📤 Check-out
+                  </button>
+                </ConToque>
               </div>
             </div>
           </PopCard>

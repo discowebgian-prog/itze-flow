@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, useDragControls } from 'motion/react';
 import { FADE, SPRING_SHEET, shouldClose, dragStartOk } from '../ui/Motion';
 import { Badge } from '../ui/Badge';
+import { ConToque } from '../ui/ConToque';
 import { Icon, ic } from '../ui/Icon';
 import { srcLabel, srcColor, BLOCK_COLORS, ROOMS } from '../../lib/constants';
 import { fmtD, fmtDT, diffDays, currency, fmt, addDays } from '../../lib/dates';
@@ -1829,10 +1830,12 @@ function CobroBox({ titulo, habitaciones, formaInicial, pmLabel, onSave, onClose
         <div style={{ fontSize: 12, color: 'var(--c-065F46)', marginTop: 6 }}>{partes.map((x) => `${x.res.room} ${currency(x.monto)}`).join(' · ')}</div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-        <button type="button" onClick={save} disabled={!ok || saving}
-          style={{ ...mainBtn, flex: 2, minHeight: 42, fontSize: 13.5, background: ok ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}>
-          {saving ? 'Guardando…' : ok ? `Cobrar ${currency(monto)}` : 'Cobrar'}
-        </button>
+        <ConToque style={{ flex: 2 }} on={ok && !saving} onTap={save}>
+          <button type="button" onClick={save} disabled={!ok || saving}
+            style={{ ...mainBtn, flex: 2, minHeight: 42, fontSize: 13.5, background: ok ? 'var(--c-10B981)' : 'var(--c-A7F3D0)', color: '#fff' }}>
+            {saving ? 'Guardando…' : ok ? `Cobrar ${currency(monto)}` : 'Cobrar'}
+          </button>
+        </ConToque>
         <button type="button" onClick={onClose}
           style={{ ...mainBtn, flex: 1, minHeight: 42, fontSize: 13.5, background: 'var(--card)', border: '1px solid var(--c-E5E7EB)', color: 'var(--c-374151)' }}>
           Cancelar
