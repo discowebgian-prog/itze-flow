@@ -112,6 +112,9 @@ export function ResList({ reservations, properties, onView, onAdd, onQuote }) {
                 Sale mañana
               </span>
             )}
+            {r.salidaAntes && (
+              <span style={{ background: 'var(--c-FEF3C7)', color: 'var(--c-92400E)', padding: '1px 7px', borderRadius: 7, fontSize: 11, fontWeight: 800, lineHeight: 1.3, whiteSpace: 'nowrap' }}>Se fue antes</span>
+            )}
             <LateBadge r={r} />
             <GroupBadge r={r} />
             {r.guestPhone && (

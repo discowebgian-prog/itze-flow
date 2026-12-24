@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { ROOMS, srcShort, RS, PS, BLOCK_COLORS, ALERTS, getAlerts } from '../lib/constants';
 import { TODAY, fmt, fmtD, addDays, diffDays, parseD, currency, MONTHS, DAYS } from '../lib/dates';
 import { findConflicts, lateHour } from '../lib/reservations';
+import { textoMismoDia, mismoDia } from '../lib/salidaAntes';
 import { oneDay, dayRange, listY } from '../lib/availability';
 import { groupOf } from '../lib/groups';
 import { cierresEntre, finDe } from '../lib/cierres';
@@ -121,6 +122,7 @@ export function Timeline({
   const [drag, setDrag] = useState(null);
   const [dConf, setDConf] = useState(null);
   const [tooltip, setTooltip] = useState(null);
+  const [antes, setAntes] = useState(null); // marquita "se fue antes": lista de reservas de ese día
   const [hdrDrag, setHdrDrag] = useState(null);
   const [gridEl, setGridEl] = useState(null);
   // Días tocados en la fila de arriba: { a, b } (noches, incluidas). Sin tocar = esta noche.
@@ -428,6 +430,7 @@ export function Timeline({
       we = addDays(TODAY, offset + NCOLS);
     return all
       .map((r) => {
+        if (mismoDia(r)) return null; // llegó y se fue el mismo día: va como marquita, no como barra
         if (parseD(r.checkOut) <= ws || parseD(r.checkIn) >= we) return null;
         const cutLeft = parseD(r.checkIn) < ws;
         const cutRight = parseD(r.checkOut) > we;
@@ -1240,6 +1243,44 @@ export function Timeline({
                     </button>
                   );
                 })}
+                {/* Se fueron antes: marquita al mediodía de ese día. Con la noche vendida, solo el ícono al borde de la barra
+                    de quien entró; si quedó libre, con texto. Tocarla cuenta qué pasó y lleva a esa reserva. */}
+                {row.type === 'room' && (() => {
+                  const ws = fmt(addDays(TODAY, offset));
+                  const porDia = {};
+                  rowRes(row).forEach((r) => { if (r.salidaAntes) (porDia[r.checkOut] = porDia[r.checkOut] || []).push(r); });
+                  return Object.entries(porDia).map(([dia, list]) => {
+                    const i = diffDays(ws, dia);
+                    if (i < 0 || i >= NCOLS) return null;
+                    const ocupada = rowRes(row).some((r) => r.checkIn <= dia && r.checkOut > dia) || cierresEntre(row.room.id, dia, fmt(addDays(parseD(dia), 1))).length > 0;
+                    const nombre = list.length > 1 ? `salieron ${list.length}` : `salió ${(list[0].guestName || 'huésped').split(' ')[0]}`;
+                    return (
+                      <button key={'antes' + dia} type="button" className="tl-antes" aria-label={`${row.room.name}: ${list.map(textoMismoDia).join('. ')}`}
+                        style={{
+                          position: 'absolute', zIndex: 6, border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit',
+                          top: ocupada ? 0 : 6, height: ocupada ? 30 : ROW - 12, left: LABEL + i * COL + COL / 2 + (ocupada ? -15 : 3), width: ocupada ? 30 : COL - 6,
+                          pointerEvents: drag ? 'none' : undefined, display: 'flex', alignItems: ocupada ? 'flex-start' : 'center', justifyContent: 'center',
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (tapRef.current && tapRef.current.mx != null && Math.abs(e.clientX - tapRef.current.mx) > 5) return;
+                          setTooltip(null);
+                          setAntes(list);
+                        }}>
+                        {ocupada ? (
+                          <span style={{ marginTop: 1, width: 19, height: 19, borderRadius: 10, background: 'var(--c-FEF3C7)', color: 'var(--c-92400E)', border: '1.5px solid var(--c-F59E0B)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }}>
+                            <Icon name="checkOut" size={11} strokeWidth={2.6} />
+                          </span>
+                        ) : (
+                          <span style={{ width: '100%', boxSizing: 'border-box', borderRadius: 8, padding: '4px 3px', background: 'var(--c-FEF3C7)', color: 'var(--c-92400E)', border: '1px dashed var(--c-F59E0B)', fontSize: 9, fontWeight: 700, lineHeight: 1.25, letterSpacing: '-.02em', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                            Mismo día:<span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nombre}</span>
+                          </span>
+                        )}
+                      </button>
+                    );
+                  });
+                })()}
                 {blocks.map((r) => {
                   const bc = BLOCK_COLORS[r.status] || BLOCK_COLORS.por_llegar;
                   const alerts = getAlerts(r);
@@ -1687,6 +1728,23 @@ export function Timeline({
           )}
         </div>
       )}
+      <AnimatePresence>{antes && (
+        <Backdrop key="antes" onClick={(e) => e.target === e.currentTarget && setAntes(null)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', zIndex: 300, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <PopCard style={{ background: 'var(--card)', borderRadius: 22, maxWidth: 340, width: '100%', padding: 20, boxShadow: '0 24px 64px rgba(0,0,0,.25)' }}>
+            {antes.map((r) => (
+              <div key={r.id} style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', lineHeight: 1.35 }}>{textoMismoDia(r)}</div>
+                <div style={{ fontSize: 13.5, color: 'var(--mut)', margin: '4px 0 10px' }}>{r.room} · {Number(r.paid) > 0 ? `pagó ${currency(r.paid)}` : 'sin pagos'}</div>
+                <button type="button" onClick={() => { setAntes(null); onClickRes(r); }}
+                  style={{ width: '100%', minHeight: 44, border: 'none', borderRadius: 12, background: 'var(--acc)', color: '#fff', fontFamily: 'inherit', fontWeight: 700, fontSize: 14.5, cursor: 'pointer' }}>Ver su reserva</button>
+              </div>
+            ))}
+            <button type="button" onClick={() => setAntes(null)}
+              style={{ width: '100%', minHeight: 40, border: 'none', borderRadius: 12, background: 'var(--fill)', color: 'var(--ink)', fontFamily: 'inherit', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Cerrar</button>
+          </PopCard>
+        </Backdrop>
+      )}</AnimatePresence>
       <AnimatePresence>{dConf && (
         <Backdrop key="dConf"
           style={{

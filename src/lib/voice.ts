@@ -539,6 +539,7 @@ export function describeChange(by, type, row, old) {
   if (!old) return { ...base, text: `${by} cambió la reserva de ${h}${hab}` };
   if (row.estado !== old.status) {
     if (row.estado === 'hospedado') return { ...base, type: 'CHECKIN', text: `${by} hizo el check-in de ${h}${hab}` };
+    if (row.estado === 'finalizada' && row.salida_antes) return { ...base, type: 'CHECKOUT', text: `${by} registró que ${h}${hab} se fue antes` };
     if (row.estado === 'finalizada') return { ...base, type: 'CHECKOUT', text: `${by} hizo el check-out de ${h}${hab}` };
     if (row.estado === 'cancelada') return { ...base, text: `${by} canceló la reserva de ${h}${hab}` };
   }

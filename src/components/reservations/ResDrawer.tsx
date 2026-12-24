@@ -20,7 +20,9 @@ import { GROUP_COLORS } from '../ui/GroupBadge';
 import { quoteRoom, pricingMatches, bonusOf, sinCargoText } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
 import { PedirFactura } from './PedirFactura';
-import { cobraBooking, bookingPayout, payoutText } from '../../lib/booking';
+import { cobraBooking, bookingPayout, payoutText, salidaBooking } from '../../lib/booking';
+import { puedeIrseAntes, mismoDia, antesQue, textoMismoDia } from '../../lib/salidaAntes';
+import { SalidaAntesBox, SeFueAntes } from './SalidaAntes';
 
 // ── NO GRATO ──────────────────────────────────────────────────────────────────
 // Recuadro rojo del panel con el motivo: así quien abra la reserva sabe qué pasó y se lo puede explicar.
@@ -154,6 +156,9 @@ export function ResDrawer({
   onUngroup,
   tarifas = [],
   equipo = null, // paso 9: panel abierto desde Equipo (Mary): { onCobrar([{ res, monto }], forma), onDocumento(res) }
+  onSalidaAntes = null, // (res, { devuelto, perdona }) => Promise<boolean>: se van antes de su fecha
+  salidaAcciones = null, // dueños, en la que se fue antes: { onDevolucion(res, monto), onDeshacer(res) }
+  avisoSaldo = '', // Mary: si queda algo sin pagar
   onNotaEquipo = null, // (res, texto) => Promise<boolean>: guardar la nota para el equipo sin abrir Editar
 }) {
   const drag = useDragControls(); // gesto para cerrar arrastrando (ver la hoja más abajo)
@@ -183,6 +188,10 @@ export function ResDrawer({
     setLateSaving(false);
     if (ok) setLateEdit(false);
   };
+  // ── SE VAN ANTES ──
+  const [antesOpen, setAntesOpen] = useState(false);
+  useEffect(() => setAntesOpen(false), [res?.id]);
+  const previos = antesQue(allRes, res); // quienes dejaron esta habitación el mismo día que entra esta reserva
   // ── GRUPO: varias habitaciones del mismo titular ──
   const members = groupOf(allRes, res).map((m) => (m.id === res.id ? res : m));
   const inGroup = members.length > 1;
@@ -625,6 +634,18 @@ export function ResDrawer({
               )}
             </div>
           )}
+          {res.salidaAntes && <SeFueAntes key={res.id} res={res} acciones={equipo ? null : salidaAcciones} />}
+          {previos.map((x) => (
+            <button key={x.id} type="button" className="tap" onClick={() => onOpenRes && onOpenRes(x)}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', background: 'var(--c-FFFBEB)', border: '1px solid var(--c-FDE68A)', borderRadius: 16, padding: '10px 14px', marginBottom: 12, fontFamily: 'inherit', cursor: 'pointer' }}>
+              <Icon name="checkOut" size={17} color="var(--c-B45309)" />
+              <span style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.4, color: 'var(--ink-2)' }}>
+                {textoMismoDia(x)}
+                <b style={{ display: 'block', color: 'var(--c-B45309)' }}>Ver su reserva</b>
+              </span>
+              <Icon name="chev" size={15} color="var(--mut)" />
+            </button>
+          ))}
           {inGroup && (
             <div
               data-group-band
@@ -872,7 +893,7 @@ export function ResDrawer({
             {[
               ['Check-in', fmtD(res.checkIn)],
               ['Check-out', fmtD(res.checkOut)],
-              ['Duración', nights + ' noche' + (nights !== 1 ? 's' : '')],
+              ['Duración', mismoDia(res) ? 'Mismo día' : nights + ' noche' + (nights !== 1 ? 's' : '')],
             ].map(([l, v]) => (
               <div
                 key={l}
@@ -1180,7 +1201,7 @@ export function ResDrawer({
                 </div>
                 {cobraBooking(res) && res.status !== 'cancelada' && (
                   <div style={{ fontSize: 11, color: 'var(--c-6B7280)', marginTop: 1 }}>
-                    Booking nos transfiere el {payoutText(bookingPayout(res.checkOut))}
+                    Booking nos transfiere el {payoutText(bookingPayout(salidaBooking(res)))}
                   </div>
                 )}
               </div>
@@ -1557,6 +1578,16 @@ export function ResDrawer({
             </button>
           </div>
 
+          {/* Se van antes de su fecha (también si llegaron hoy) */}
+          {onSalidaAntes && puedeIrseAntes(res) && (antesOpen ? (
+            <SalidaAntesBox key={res.id} res={res} verPlata={!equipo} avisoSaldo={avisoSaldo} onSave={onSalidaAntes} onClose={() => setAntesOpen(false)} />
+          ) : (
+            <button type="button" onClick={() => setAntesOpen(true)}
+              style={{ ...mainBtn, minHeight: 40, fontSize: 13.5, background: 'var(--card)', border: '1.5px solid var(--c-FDE68A)', color: 'var(--c-B45309)' }}>
+              Se van antes
+            </button>
+          ))}
+
           {/* Check-in / Check-out de todo el grupo de un toque */}
           {inGroup && onCheckIn && res.status === 'por_llegar' && toCheckIn.length > 1 && (
             <button
@@ -1764,7 +1795,7 @@ function GrupoSaldo({ res, vivas, ocultas, cobrando, onCobrar, pmLabel }) {
             ) : isFreeStay(res) ? 'sin cargo' : (
               <><b style={{ color: 'var(--c-047857)' }}>pagada ✓</b> {currency(res.paid)}{res.paymentMethod ? ` · ${pmLabel[res.paymentMethod] || res.paymentMethod}` : ''}</>
             )}
-            {cobraBooking(res) && <> · nos transfiere el {payoutText(bookingPayout(res.checkOut))}</>}
+            {cobraBooking(res) && <> · nos transfiere el {payoutText(bookingPayout(salidaBooking(res)))}</>}
           </span>
           {/* Si es la única que debe, alcanza con el botón grande */}
           {mia > 0 && mia < saldo && onCobrar && !cobrando && (

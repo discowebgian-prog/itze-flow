@@ -60,6 +60,11 @@ export function prepRes(newRes) {
         datosLimpios.extendida_noches = Number(newRes.extendidaNoches) || 0;
         datosLimpios.checkout_original = newRes.checkoutOriginal || null;
       }
+      // Se fue antes: si al editar vuelve a otro estado o a su salida original, deja de contar como salida anticipada
+      if (newRes.salidaAntes && (newRes.status !== 'finalizada' || newRes.checkOut >= newRes.salidaAntes.original)) {
+        newRes = { ...newRes, salidaAntes: null };
+        datosLimpios.salida_antes = null;
+      }
       if (newRes.grupoId) {
         datosLimpios.grupo_id = newRes.grupoId;
         datosLimpios.grupo_titular = !!newRes.grupoTitular;

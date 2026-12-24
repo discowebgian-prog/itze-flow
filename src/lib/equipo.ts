@@ -70,8 +70,10 @@ export function roomsOfDay(reservas, marks, d) {
   const out = [];
   ROOMS.forEach(({ id }) => {
     const rs = reservas.filter((r) => r.habitacion === id);
-    const sale = rs.find((r) => r.fecha_salida === d);
-    const entra = rs.find((r) => r.fecha_ingreso === d);
+    // Dos salidas el mismo día (se fue el de anoche, llegó otro y se fue enseguida): vale la última.
+    // Quien llegó y se fue el mismo día no cuenta como entrada (Se van antes).
+    const sale = rs.filter((r) => r.fecha_salida === d).sort((a, b) => b.fecha_ingreso.localeCompare(a.fecha_ingreso))[0];
+    const entra = rs.find((r) => r.fecha_ingreso === d && r.fecha_salida > d);
     const queda = rs.find((r) => r.fecha_ingreso < d && r.fecha_salida > d);
     let status = null;
     if (sale && entra) status = 'sale_entra';
