@@ -80,7 +80,7 @@ function burst() {
   }
 }
 
-export function EquipoView({ user, who = '', standalone = false, onLogout = null, movs = [], onOpenMov = null, onVisto = null }) {
+export function EquipoView({ user, who = '', standalone = false, onLogout = null, movs = [], onOpenMov = null, onVisto = null, resDuenos = [] }) {
   const isDueno = user?.role === 'dueno';
   const role = isDueno ? 'owner' : 'mary';
   const myName = isDueno ? who || 'Dueños' : user?.name || 'Mary';
@@ -290,6 +290,8 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
 
   // Panel de la reserva: check-in, check-out ("Ya salieron") y cobro, por funciones de la base
   const resById = (id) => (data.allRes || []).find((x) => String(x.id) === String(id));
+  // Cuántas personas llegan (toallas, jabones…). Los dueños ya tienen las reservas cargadas en App.
+  const personasDe = (id) => (isDueno ? resDuenos.find((x) => String(x.id) === String(id)) : resById(id))?.totalGuests || 0;
   // Al salir: "Todavía debe $500." si ve los montos, o el aviso sin monto si no los ve ('' = no debe nada)
   const avisoDeuda = (lista) => {
     const debe = lista.reduce((a, r) => a + (r.sinMontos ? 0 : Math.max(0, (Number(r.totalAmount) || 0) - (Number(r.paid) || 0))), 0);
@@ -642,6 +644,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
             <div className="rls">
               {r.status === 'salida' || r.status === 'sale_entra' ? ln('rout', 'out', 'Sale', r.guest, dep, islate ? 'late' : '', r.sale_id) : null}
               {r.status === 'entrada' || r.status === 'sale_entra' ? ln('rin', 'in', 'Entra', r.guest_in, arr, '', r.entra_id) : null}
+              {r.entra_id && personasDe(r.entra_id) ? <div className="rln in eq-pers"><I n="users" /><b>{personasDe(r.entra_id) === 1 ? '1 persona' : personasDe(r.entra_id) + ' personas'}</b></div> : null}
               {est ? ln('rstay', 'stay', 'Se queda', r.guest, lin ? 'Limpieza profunda' : 'Repaso', lin ? 'deep' : '', r.queda_id) : null}
             </div>
             {(r.notas || []).map((n, i) => (
