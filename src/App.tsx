@@ -1329,7 +1329,7 @@ export default function AppMejorada() {
               focusBirthday={guestFocus}
             />
           )}
-          {tab === 'equipo' && <EquipoView user={user} who={who} movs={movs.movs} onOpenMov={openMov} onVisto={marcarVisto} />}
+          {tab === 'equipo' && <EquipoView user={user} who={who} resDuenos={res} movs={movs.movs} onOpenMov={openMov} onVisto={marcarVisto} />}
           {tab === 'tarifas' && (
             <RatesPage
               periods={tarifas}
