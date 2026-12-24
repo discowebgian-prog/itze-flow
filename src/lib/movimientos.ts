@@ -43,7 +43,7 @@ export function movTexto(m) {
       return { title: `${por} cargó una reserva`, body: quien + fechas + (Number(m.pagado) > 0 ? ` · pagó ${plata(m.pagado)} en ${forma}` : ' · sin pago todavía') };
     case 'cobro': return { title: `${por} cobró ${plata(m.monto)} en ${forma}`, body: quien };
     case 'checkin': return { title: `${por} hizo el check-in`, body: quien };
-    case 'checkout': return { title: `${por} hizo el check-out`, body: quien };
+    case 'checkout': return { title: `${por} hizo el check-out`, body: quien + (m.nota ? ` · ${m.nota}` : '') };
     case 'nota': return m.nota ? { title: `${por} dejó una nota para el equipo`, body: `${quien}: “${m.nota}”` } : { title: `${por} borró la nota para el equipo`, body: quien };
     case 'cotizacion': return { title: `${por} hizo una cotización`, body: [m.habitacion, m.nota].filter(Boolean).join(' · ') + fechas + ` · ${plata(m.monto)}` };
     case 'cotizacion_dejada': return { title: `${por} dejó una cotización a mitad`, body: (m.nota || '') + fechas };

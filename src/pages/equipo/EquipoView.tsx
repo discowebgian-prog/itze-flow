@@ -321,6 +321,16 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     if (!(await confirmar(txt, 'Sí, hacer check-out', true))) return;
     if (await rpcTodas('equipo_checkout', lista, 'hacer el check-out')) { vib(30); notify('Check-out hecho · ' + nombreDe(lista)); }
   }
+  // Se van antes de su fecha: la base registra la salida y libera la habitación (la plata la deciden los dueños)
+  async function seVanAntes(r) {
+    const { error } = await supabase.rpc('salida_antes', { p_id: String(r.id) });
+    if (error) { notifyError(error, 'registrar la salida'); return false; }
+    setDrawerId(null);
+    vib(30);
+    notify('Salida registrada · ' + nombreDe([r]) + '. Hay que prepararla de nuevo.');
+    refresh();
+    return true;
+  }
   // Cobro (una habitación o un grupo): lo que le toca a cada una, con un solo cartelito al final
   async function cobrar(partes, forma) {
     let hecho = 0;
@@ -854,7 +864,8 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
             onOpenRes={(r) => setDrawerId(r.id)}
             onCheckIn={canCheck ? hacerCheckIn : undefined} onCheckOut={canCheck ? hacerCheckOut : undefined}
             properties={PROPS} allRes={data.allRes || []} guestDecisions={[]} isMobile={isMobile} tarifas={tarifas}
-            equipo={{ onCobrar: canCheck ? cobrar : null, onDocumento: canCheck ? (r) => { volverA.current = r.id; setDrawerId(null); setEditRes(r); } : null }} onNotaEquipo={canOpen ? notaEquipo : null} />
+            equipo={{ onCobrar: canCheck ? cobrar : null, onDocumento: canCheck ? (r) => { volverA.current = r.id; setDrawerId(null); setEditRes(r); } : null }} onNotaEquipo={canOpen ? notaEquipo : null}
+            onSalidaAntes={canCheck ? seVanAntes : null} avisoSaldo={drawerId && resById(drawerId) ? avisoDeuda([resById(drawerId)]) : ''} />
         )}</AnimatePresence>
         <AnimatePresence>{editRes && (
           <Modal key="edit" title={editRes.propia && !volverA.current ? 'Editar reserva' : 'Datos del huésped'} onClose={cerrarEdicion} isMobile={isMobile} tall>

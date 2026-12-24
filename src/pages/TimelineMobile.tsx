@@ -7,6 +7,7 @@ import { LateBadge } from '../components/ui/LateBadge';
 import { GroupBadge } from '../components/ui/GroupBadge';
 import { Icon, ic } from '../components/ui/Icon';
 import { finDe } from '../lib/cierres';
+import { textoMismoDia } from '../lib/salidaAntes';
 
 const DIA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -28,6 +29,7 @@ export function TimelineMobile({ reservations, properties, onClickRes, onAddRes,
         {next14.map((d) => {
           const ds = fmt(d);
           const cerr = cierres.filter((c) => c.desde <= ds && finDe(c) > ds).sort((a, b) => a.habitacion.localeCompare(b.habitacion));
+          const antes = reservations.filter((r) => r.salidaAntes && r.checkOut === ds && r.status !== 'cancelada' && !r.deleted);
           const dRes = dayRes(d),
             isToday = fmt(d) === fmt(TODAY);
           return (
@@ -42,7 +44,7 @@ export function TimelineMobile({ reservations, properties, onClickRes, onAddRes,
                   display: 'flex',
                   alignItems: 'center',
                   gap: 10,
-                  borderBottom: dRes.length + cerr.length > 0 ? '1px solid var(--line)' : 'none',
+                  borderBottom: dRes.length + cerr.length + antes.length > 0 ? '1px solid var(--line)' : 'none',
                 }}
               >
                 <div
@@ -165,6 +167,15 @@ export function TimelineMobile({ reservations, properties, onClickRes, onAddRes,
                   </div>
                 );
               })}
+              {antes.map((r) => (
+                <div key={'a' + r.id} className="ui-row" style={{ gap: 10, cursor: 'pointer' }} onClick={() => onClickRes(r)}>
+                  <div style={{ width: 4, alignSelf: 'stretch', minHeight: 28, borderRadius: 2, background: 'var(--c-F59E0B)', flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.35 }}>
+                    {ic('checkOut', 13)}<b>{r.room}</b> · {textoMismoDia(r)}
+                  </div>
+                  <Icon name="chev" size={15} color="var(--mut)" />
+                </div>
+              ))}
               {cerr.map((c) => (
                 <div key={c.id} className="ui-row" style={{ gap: 10, cursor: onCierre ? 'pointer' : 'default' }} onClick={onCierre ? () => onCierre({ cierre: c }) : undefined}>
                   <div style={{ width: 4, alignSelf: 'stretch', minHeight: 28, borderRadius: 2, background: 'var(--c-9CA3AF)', flexShrink: 0 }} />

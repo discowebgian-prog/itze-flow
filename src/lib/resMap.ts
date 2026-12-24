@@ -68,6 +68,8 @@ export function rowToRes(item) {
   // Extensión de estadía: undefined si la columna todavía no existe
   r.extendidaNoches = 'extendida_noches' in item ? Number(item.extendida_noches) || 0 : undefined;
   r.checkoutOriginal = item.checkout_original || null;
+  // Se fue antes (salida_antes.sql): undefined si la columna todavía no existe
+  r.salidaAntes = 'salida_antes' in item ? item.salida_antes || null : undefined;
   r.propia = item.propia === true;
   // Ajenas (Mary): la base manda los montos solo en las que llegan o entraron hoy. En las hospedadas de antes y en las
   // de Booking manda nada más si deben algo, sin monto (supabase/equipo_ver_pagado.sql)

@@ -137,7 +137,7 @@ export function FinancePage({ reservations, allRes, properties, user, restoreRes
     if (hasta) nochesCerradas(reservations, `${m.key}-01`, `${m.key}-${String(hasta).padStart(2, '0')}`).forEach((x) => disp[parseD(x.date).getDay()]--);
     nights.forEach((x) => {
       const w = parseD(x.date).getDay();
-      occ[w]++;
+      occ[w] += x.noche;
       rev[w] += x.rev;
     });
     const orden = [1, 2, 3, 4, 5, 6, 0];
@@ -398,21 +398,25 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
     acc[key].count += 1;
 
     const nights = diffDays(r.checkIn, r.checkOut);
-    if (nights > 0) {
-      const avgDailyRate = tAmt / nights;
+    // Llegó y se fue el mismo día (Se van antes): lo cobrado cuenta ese día, pero no ocupa la noche
+    const sinNoche = nights <= 0 && !!r.salidaAntes && tAmt > 0;
+    const noche = sinNoche ? 0 : 1;
+    if (nights > 0 || sinNoche) {
+      const vueltas = sinNoche ? 1 : nights;
+      const avgDailyRate = tAmt / vueltas;
 
-      for (let i = 0; i < nights; i++) {
+      for (let i = 0; i < vueltas; i++) {
         const currentNight = addDays(parseD(r.checkIn), i); 
         const nightMonthKey = `${currentNight.getFullYear()}-${String(currentNight.getMonth() + 1).padStart(2, '0')}`;
         
         if (!acc[nightMonthKey]) acc[nightMonthKey] = initMonthObj(nightMonthKey);
         
         // Lo reservado cuenta para todo el mes; las métricas, solo hasta hoy.
-        acc[nightMonthKey].bookedNights += 1;
+        acc[nightMonthKey].bookedNights += noche;
         acc[nightMonthKey].bookedRevenue += avgDailyRate;
         if (fmt(currentNight) > todayKey) continue;
 
-        acc[nightMonthKey].occupiedNights += 1;
+        acc[nightMonthKey].occupiedNights += noche;
         acc[nightMonthKey].trueRevenue += avgDailyRate;
 
         const dayOfWeek = currentNight.getDay();
@@ -420,28 +424,28 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
 
         // Índice por noche, para comparar un mes contra el anterior en el mismo tramo de días
         if (!nightsByMonth[nightMonthKey]) nightsByMonth[nightMonthKey] = [];
-        nightsByMonth[nightMonthKey].push({ day: currentNight.getDate(), date: fmt(currentNight), finde: isWeekend, room: r.room, rev: avgDailyRate, pax: Math.max(1, Number(r.totalGuests) || 1) });
+        nightsByMonth[nightMonthKey].push({ day: currentNight.getDate(), date: fmt(currentNight), finde: isWeekend, room: r.room, rev: avgDailyRate, noche, pax: Math.max(1, Number(r.totalGuests) || 1) });
 
         if (isWeekend) {
            acc[nightMonthKey].dow.finde.revenue += avgDailyRate;
-           acc[nightMonthKey].dow.finde.nights += 1;
+           acc[nightMonthKey].dow.finde.nights += noche;
         } else {
            acc[nightMonthKey].dow.entre.revenue += avgDailyRate;
-           acc[nightMonthKey].dow.entre.nights += 1;
+           acc[nightMonthKey].dow.entre.nights += noche;
         }
 
         if (r.room === 'P6') {
            acc[nightMonthKey].rooms.matrimonial.revenue += avgDailyRate;
-           acc[nightMonthKey].rooms.matrimonial.nights += 1;
+           acc[nightMonthKey].rooms.matrimonial.nights += noche;
         } else if (r.room === 'P4') {
            acc[nightMonthKey].rooms.king.revenue += avgDailyRate;
-           acc[nightMonthKey].rooms.king.nights += 1;
+           acc[nightMonthKey].rooms.king.nights += noche;
         } else if (r.room === 'P3') {
            acc[nightMonthKey].rooms.hab3.revenue += avgDailyRate;
-           acc[nightMonthKey].rooms.hab3.nights += 1;
+           acc[nightMonthKey].rooms.hab3.nights += noche;
         } else if (['P1', 'P2', 'P5'].includes(r.room)) {
            acc[nightMonthKey].rooms.compartidas.revenue += avgDailyRate;
-           acc[nightMonthKey].rooms.compartidas.nights += 1;
+           acc[nightMonthKey].rooms.compartidas.nights += noche;
         }
       }
     }
@@ -548,6 +552,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
       if (n.day > upToDay || !roomTypeOf(n.room)) return;
       got.all += n.rev;
       if (n.finde) got.finde += n.rev; else got.entre += n.rev;
+      if (!n.noche) return; // sin noche ocupada (Se van antes, el mismo día)
       got.list += priceOf(n.date, n.room);
       got.nights += 1;
     });
@@ -940,12 +945,12 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
                 </div>
                 <Collapse open={!!paxOpen[m.key]}>
                   {(() => {
-                    const st = paxStats(nightsByMonth[m.key]);
+                    const st = paxStats((nightsByMonth[m.key] || []).filter((x) => x.noche));
                     if (!st.global.n)
                       return <div style={{ fontSize: 11.5, color: 'var(--mut)', marginTop: 10 }}>Todavía no hay noches ocupadas este mes.</div>;
                     const reading = paxReading(st);
                     // Mes anterior en el mismo tramo de días (como el RevPAR)
-                    const stPrev = paxStats((nightsByMonth[prevKey] || []).filter((x) => x.day <= prevUpTo));
+                    const stPrev = paxStats((nightsByMonth[prevKey] || []).filter((x) => x.noche && x.day <= prevUpTo));
                     const hasPrev = stPrev.global.n >= 5;
                     const ideas = paxStrategy(st, { prev: hasPrev ? stPrev : null, prevLabel: cmpLabel });
                     const box = (label, s, sp, bg, c, c2) => (
@@ -1177,7 +1182,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
                   </div>
                   {!aiInsights[m.key] ? (
                     <button
-                      onClick={() => analizarRevenue(m, { pot: pot && pot.pct !== null ? pot : null, trueRevenue: Math.round(m.trueRevenue), bookedRevenue: Math.round(m.bookedRevenue), bookedPct, projectedPct, projectedRevenue, gastos: m.gastos, occPct, adr, revpar, goppar, revparEntre, revparFinde, oMat, oKing, oComp, oH3, pax: (() => { const st = paxStats(nightsByMonth[m.key]); if (!st.global.n) return null; const mx = (x) => `${paxPct(x, 'solo')}%, parejas ${paxPct(x, 'pareja')}%, 3 o más ${paxPct(x, 'grupo')}%`; return { entre: paxAvg(st.entre), finde: paxAvg(st.finde), global: paxAvg(st.global), entreMix: mx(st.entre), findeMix: mx(st.finde) }; })(), prevCmp: showCmp ? { label: cmpLabel, revpar: prev.revpar, entre: prev.entre, finde: prev.finde } : null })}
+                      onClick={() => analizarRevenue(m, { pot: pot && pot.pct !== null ? pot : null, trueRevenue: Math.round(m.trueRevenue), bookedRevenue: Math.round(m.bookedRevenue), bookedPct, projectedPct, projectedRevenue, gastos: m.gastos, occPct, adr, revpar, goppar, revparEntre, revparFinde, oMat, oKing, oComp, oH3, pax: (() => { const st = paxStats((nightsByMonth[m.key] || []).filter((x) => x.noche)); if (!st.global.n) return null; const mx = (x) => `${paxPct(x, 'solo')}%, parejas ${paxPct(x, 'pareja')}%, 3 o más ${paxPct(x, 'grupo')}%`; return { entre: paxAvg(st.entre), finde: paxAvg(st.finde), global: paxAvg(st.global), entreMix: mx(st.entre), findeMix: mx(st.finde) }; })(), prevCmp: showCmp ? { label: cmpLabel, revpar: prev.revpar, entre: prev.entre, finde: prev.finde } : null })}
                       disabled={analyzingMonth === m.key}
                       style={{
                         background: 'var(--c-EEF2FF)', border: 'none', color: 'var(--c-4F46E5)', padding: '7px 14px', borderRadius: 20, fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: analyzingMonth === m.key ? 'wait' : 'pointer', opacity: analyzingMonth === m.key ? 0.7 : 1

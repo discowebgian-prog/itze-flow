@@ -11,7 +11,7 @@ import { PROPS, INIT_RES, COUNTRIES } from './lib/constants';
 import { TODAY, fmt, diffDays } from './lib/dates';
 import { supabase } from './lib/supabase';
 import { findDuplicates } from './lib/duplicates';
-import { checkoutTimePassed, lateCostOf, extensionDe } from './lib/reservations';
+import { checkoutTimePassed, lateCostOf, extensionDe, findConflicts } from './lib/reservations';
 import { groupOf, groupBooker, bookerOf, newGroupId, PERSON_FIELDS } from './lib/groups';
 import { Dashboard } from './pages/Dashboard';
 import { FinancePage } from './pages/FinancePage';
@@ -26,7 +26,7 @@ import { Backdrop, PopCard, SPRING_POP, SPRING_SHEET } from './components/ui/Mot
 import { Toast, OfflineBanner, useOnline } from './components/ui/Toast';
 import { toque } from './lib/toque';
 import { ConToque } from './components/ui/ConToque';
-import { notify, notifyError, humanError, SAVED, checkInText, checkOutText, deleteText, afterCheckIn, afterCheckOut, afterPay, describeChange, describeChanges } from './lib/voice';
+import { notify, notifyError, humanError, SAVED, checkInText, checkOutText, deleteText, afterCheckIn, afterCheckOut, afterPay, describeChange, describeChanges, nowMerida as horaMerida } from './lib/voice';
 import { WhoAmI } from './components/ui/WhoAmI';
 import { getDeviceName, setDeviceName } from './lib/device';
 import { syncPush, sendPush } from './lib/push';
@@ -198,6 +198,8 @@ export default function AppMejorada() {
           // Extensión de estadía (mejoras_nov.sql): undefined si la columna todavía no existe
           extendidaNoches: 'extendida_noches' in item ? Number(item.extendida_noches) || 0 : undefined,
           checkoutOriginal: item.checkout_original || null,
+          // Se fue antes (salida_antes.sql): undefined si la columna todavía no existe
+          salidaAntes: 'salida_antes' in item ? item.salida_antes || null : undefined,
           // Cuándo se cargó (Asesor IA: anticipación de las reservas); null si la base no la tiene
           createdAt: item.created_at || null,
         };
@@ -923,6 +925,50 @@ export default function AppMejorada() {
     notify(SAVED.late(hora));
     return true;
   };
+  // ── SE VAN ANTES ── (la base cambia todo junto: supabase/salida_antes.sql)
+  const rpcSalida = async (fn, args, que) => {
+    markWrite();
+    const { error } = await supabase.rpc(fn, { ...args, p_quien: whoRef.current || null });
+    if (error) notifyError(error, que);
+    return !error;
+  };
+  const cambiarLocal = (id, changes) => {
+    setRes((prev) => prev.map((x) => (x.id === id ? { ...x, ...changes } : x)));
+    setDrawer((prev) => (prev && prev.id === id ? { ...prev, ...changes } : prev));
+  };
+  const seVanAntes = async (r, { devuelto = 0, perdona = false }) => {
+    if (!(await rpcSalida('salida_antes', { p_id: String(r.id), p_devuelto: devuelto, p_perdona: perdona }, 'registrar la salida'))) return false;
+    const total = Number(r.totalAmount) || 0, pagado = Number(r.paid) || 0;
+    const perdonado = perdona ? Math.max(0, total - pagado) : 0;
+    const changes = {
+      status: 'finalizada', checkOut: fmt(horaMerida()), totalAmount: total - devuelto - perdonado, paid: pagado - devuelto,
+      salidaAntes: { original: r.checkOut, en: new Date().toISOString(), por: whoRef.current || '', devuelto, perdonado },
+    };
+    cambiarLocal(r.id, changes);
+    toque();
+    notify(afterCheckOut({ ...r, ...changes }, res.map((x) => (x.id === r.id ? { ...x, ...changes } : x))), 'ok', { center: true });
+    return true;
+  };
+  const devolucionSalida = async (r, devuelto) => {
+    if (!(await rpcSalida('salida_antes_devolucion', { p_id: String(r.id), p_devuelto: devuelto }, 'guardar la devolución'))) return false;
+    const dif = devuelto - (Number(r.salidaAntes.devuelto) || 0);
+    cambiarLocal(r.id, { totalAmount: Math.max(0, r.totalAmount - dif), paid: r.paid - dif, salidaAntes: { ...r.salidaAntes, devuelto } });
+    notify('Devolución guardada · ' + (r.guestName || ''));
+    return true;
+  };
+  const deshacerSalida = async (r) => {
+    const s = r.salidaAntes;
+    const choques = findConflicts(res, r.propertyId, r.room, r.checkOut, s.original, r.id);
+    if (choques.length) {
+      notify(`${r.room} ya está ${choques[0].cerrada ? 'cerrada' : `ocupada por ${choques[0].guestName || 'otra reserva'}`} en esas fechas: no se puede deshacer.`, 'error');
+      return false;
+    }
+    if (!(await rpcSalida('salida_antes_deshacer', { p_id: String(r.id) }, 'deshacer la salida'))) return false;
+    const dev = Number(s.devuelto) || 0;
+    cambiarLocal(r.id, { status: 'hospedado', checkOut: s.original, totalAmount: r.totalAmount + dev + (Number(s.perdonado) || 0), paid: r.paid + dev, salidaAntes: null });
+    notify(`Listo, ${r.guestName || 'el huésped'} sigue en ${r.room}`);
+    return true;
+  };
   // Nota para el equipo desde el panel (sin abrir Editar)
   const saveNotaEquipo = async (r, texto) => {
     const { error } = await rdb.update({ nota_equipo: texto || null }).eq('id', r.id);
@@ -1468,6 +1514,8 @@ export default function AppMejorada() {
           onCheckOut={handleCO}
           onSetLate={setLateCheckout}
           onNotaEquipo={saveNotaEquipo}
+          onSalidaAntes={seVanAntes}
+          salidaAcciones={{ onDevolucion: devolucionSalida, onDeshacer: deshacerSalida }}
         />
       )}</AnimatePresence>
       <AnimatePresence>{modal?.type === 'confirmDel' && (

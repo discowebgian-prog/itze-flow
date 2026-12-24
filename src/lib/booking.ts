@@ -15,6 +15,9 @@ export const BOOKING_PAGO = 'booking';
 // Lo cobra Booking (y lo transfiere): solo las marcadas con la forma de pago nueva
 export const cobraBooking = (r) => r && r.source === 'Booking' && r.paymentMethod === BOOKING_PAGO;
 
+// Si se fue antes, Booking sigue contando con la salida que tenía la reserva
+export const salidaBooking = (r) => (r.salidaAntes && r.salidaAntes.original) || r.checkOut;
+
 // Jueves siguiente al día de salida (si sale un jueves, el de la semana que viene)
 export function bookingPayout(checkOut) {
   if (!checkOut) return null;
@@ -52,7 +55,7 @@ export function proximasTransferencias(reservations, hoy, cuantas = 3) {
   const porJueves = {};
   (reservations || []).forEach((r) => {
     if (r.status === 'cancelada' || !cobraBooking(r)) return;
-    const j = bookingPayout(r.checkOut);
+    const j = bookingPayout(salidaBooking(r));
     if (!j || j < hoy) return;
     (porJueves[j] = porJueves[j] || { fecha: j, total: 0, reservas: [] });
     porJueves[j].total += Number(r.totalAmount) || 0;
