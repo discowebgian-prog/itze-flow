@@ -191,6 +191,7 @@ export function ResDrawer({
   // ── SE VAN ANTES ──
   const [antesOpen, setAntesOpen] = useState(false);
   useEffect(() => setAntesOpen(false), [res?.id]);
+  const irseAntes = !!onSalidaAntes && puedeIrseAntes(res);
   const previos = antesQue(allRes, res); // quienes dejaron esta habitación el mismo día que entra esta reserva
   // ── GRUPO: varias habitaciones del mismo titular ──
   const members = groupOf(allRes, res).map((m) => (m.id === res.id ? res : m));
@@ -1578,15 +1579,10 @@ export function ResDrawer({
             </button>
           </div>
 
-          {/* Se van antes de su fecha (también si llegaron hoy) */}
-          {onSalidaAntes && puedeIrseAntes(res) && (antesOpen ? (
+          {/* Se van antes de su fecha (también si llegaron hoy). Pasa muy rara vez: se abre con un enlace chico al pie (Gian) */}
+          {irseAntes && antesOpen && (
             <SalidaAntesBox key={res.id} res={res} verPlata={!equipo} avisoSaldo={avisoSaldo} onSave={onSalidaAntes} onClose={() => setAntesOpen(false)} />
-          ) : (
-            <button type="button" onClick={() => setAntesOpen(true)}
-              style={{ ...mainBtn, minHeight: 40, fontSize: 13.5, background: 'var(--card)', border: '1.5px solid var(--c-FDE68A)', color: 'var(--c-B45309)' }}>
-              Se van antes
-            </button>
-          ))}
+          )}
 
           {/* Check-in / Check-out de todo el grupo de un toque */}
           {inGroup && onCheckIn && res.status === 'por_llegar' && toCheckIn.length > 1 && (
@@ -1627,6 +1623,9 @@ export function ResDrawer({
           )}
 
           {/* Acciones poco frecuentes, discretas al pie: Eliminar (pide confirmar en ventana) y No grato */}
+          {equipo && irseAntes && !antesOpen && (
+            <button type="button" onClick={() => setAntesOpen(true)} style={{ ...blLink('var(--c-9CA3AF)'), marginTop: 4 }}>Se van antes</button>
+          )}
           {equipo || corta ? null : askUngroup ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, fontSize: 11, color: 'var(--c-6B7280)', marginTop: 4, flexWrap: 'wrap' }}>
               <span>
@@ -1675,6 +1674,14 @@ export function ResDrawer({
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
+              {irseAntes && !antesOpen && (
+                <>
+                  <button type="button" onClick={() => setAntesOpen(true)} style={blLink('var(--c-9CA3AF)')}>
+                    Se van antes
+                  </button>
+                  <span style={{ color: 'var(--c-D1D5DB)', fontSize: 11 }}>·</span>
+                </>
+              )}
               <button type="button" onClick={() => onDelete(res.id)} style={blLink('var(--c-9CA3AF)')}>
                 Eliminar reserva
               </button>
