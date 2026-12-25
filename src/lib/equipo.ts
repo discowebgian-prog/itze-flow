@@ -147,10 +147,11 @@ export const rKey = (r) => {
 };
 // Orden de "Habitaciones de hoy": las listas al final. Si algún huésped de una que falta dijo a qué hora llega,
 // primero todas las que reciben a alguien, por hora de llegada; si nadie dijo, como siempre (por tipo).
-export function ordenarHoy(list) {
-  const conHora = list.some((r) => r.hora_dicha && !r.ready_at);
+// `lista` = cuáles cuentan como listas para el orden (la pantalla espera un momento antes de mover la recién marcada).
+export function ordenarHoy(list, lista = (r) => !!r.ready_at) {
+  const conHora = list.some((r) => r.hora_dicha && !lista(r));
   const o = (r) => (conHora && r.status === 'entrada' ? RST.sale_entra.o : rOrd(r));
-  return [...list].sort((p, q) => (!!p.ready_at - !!q.ready_at) || (o(p) - o(q)) || rKey(p).localeCompare(rKey(q)) || (rOrd(p) - rOrd(q)) || p.room.localeCompare(q.room));
+  return [...list].sort((p, q) => (lista(p) - lista(q)) || (o(p) - o(q)) || rKey(p).localeCompare(rKey(q)) || (rOrd(p) - rOrd(q)) || p.room.localeCompare(q.room));
 }
 
 // Precio de hoy de una habitación libre, del tarifario de Flow (promo, fecha especial o Normal)

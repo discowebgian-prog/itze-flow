@@ -77,3 +77,13 @@
 .eq .eq-cifras b { display: block; font-size: 28px; line-height: 1.1; }
 .eq .eq-cifras span { display: block; font-size: 13px; line-height: 1.25; color: var(--ink-2, inherit); margin-top: 2px; }
 .eq .rbtn.eq-llego:not(.ok):not(.g) { background: var(--ok); color: #fff; box-shadow: none; }
+/* Habitaciones de hoy: la recién marcada queda un momento en verde en su lugar; después se cierra ahí,
+   sube la que sigue y se abre abajo, con las listas (useListasSuaves en EquipoView.tsx) */
+.eq .rgrp { overflow-anchor: none; }
+.eq .rgrp .eq-rw + .eq-rw .it::before { content: ""; position: absolute; top: 0; left: 80px; right: 0; border-top: .5px solid var(--line); }
+.eq .rgrp .it { box-sizing: border-box; transition: transform .15s, opacity .2s, background-color .3s, min-height .3s; }
+.eq .rgrp .it.eq-recien { transition: transform .15s, background-color .3s; background: color-mix(in srgb, var(--ok) 14%, var(--card)); }
+.eq .it.eq-recien .rbtn.ok .ic { animation: eq-tic .4s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes eq-tic { from { transform: scale(.2); } }
+.eq .eq-sal { transition: background-color .3s; }
+@media (prefers-reduced-motion: reduce) { .eq .it.eq-recien .rbtn.ok .ic { animation: none; } }
