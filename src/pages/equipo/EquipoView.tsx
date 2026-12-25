@@ -5,7 +5,7 @@
 // - Los dueños la ven como pestaña "Equipo" (vista de dueños) y pueden tocar "Ver como Mary".
 // Copia la lógica de render() de Limpieza (app.js). Estilos: limpieza-base.css (los de Limpieza dentro de .eq).
 // Las habitaciones del día salen de las reservas de Flow (equipo_reservas), sin carga a mano.
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
 import { notify, notifyError, nowMerida } from '../../lib/voice';
 import {
@@ -26,13 +26,14 @@ import { useAvisoCotizacion } from '../../lib/avisoCotizacion';
 import { pushSupported, pushGranted, pushBlocked, isIOS, isStandalone, enablePush, syncPush } from '../../lib/push';
 import Sortable from 'sortablejs';
 import { createPortal } from 'react-dom';
-import { AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Modal } from '../../components/ui/Modal';
 import { Toast } from '../../components/ui/Toast';
 import { Quoter } from '../../components/Quoter';
 import { ResForm } from '../../components/reservations/ResForm';
 import { ResDrawer } from '../../components/reservations/ResDrawer';
 import { ConToque } from '../../components/ui/ConToque';
+import { Collapse } from '../../components/ui/Motion';
 import { puede } from '../../lib/roles';
 import { prepRes, soloContacto } from '../../lib/resDb';
 import { extensionDe } from '../../lib/reservations';
@@ -78,6 +79,35 @@ function burst() {
     s.style.left = Math.random() * 95 + '%'; s.style.animationDelay = Math.random() * 0.6 + 's';
     document.body.appendChild(s); setTimeout(() => s.remove(), 3200);
   }
+}
+
+// Al marcar una habitación, primero se ve el "Lista" en su lugar y recién después se va y sube la que sigue
+// (Gian, 25 dic 2026: cambiaba tan rápido que parecía que no se había marcado).
+const ESPERA_LISTA = 800, ESPERA_DESMARCAR = 350;
+const RUEDA = { duration: 0.45, ease: [0.32, 0.72, 0, 1] };
+// Devuelve cuáles ya cuentan como listas para el orden (`asentada`) y cuántas veces se mudó cada una
+// (`mudanza`: va en la key, así la fila se cierra en su lugar viejo y se abre en el nuevo).
+function useListasSuaves(list, dia, loaded) {
+  const reales = list.filter((r) => r.ready_at).map((r) => r.room).sort().join(',');
+  const [st, setSt] = useState(null); // { dia, listas, mudanza }
+  const ref = useRef(list); ref.current = list;
+  useEffect(() => {
+    if (!loaded) return undefined;
+    if (!st || st.dia !== dia) { setSt({ dia, listas: reales, mudanza: {} }); return undefined; }
+    if (st.listas === reales) return undefined;
+    const antes = new Set(st.listas.split(',')), ahora = new Set(reales.split(','));
+    const marco = [...ahora].some((r) => r && !antes.has(r));
+    const tm = setTimeout(() => setSt((s) => {
+      const lugar = (set) => ordenarHoy(ref.current, (r) => set.has(r.room)).map((r) => r.room);
+      const a = lugar(antes), b = lugar(ahora), mudanza = { ...s.mudanza };
+      a.forEach((room, i) => { if (antes.has(room) !== ahora.has(room) && b[i] !== room) mudanza[room] = (mudanza[room] || 0) + 1; });
+      return { dia, listas: reales, mudanza };
+    }), marco ? ESPERA_LISTA : ESPERA_DESMARCAR);
+    return () => clearTimeout(tm);
+  }, [reales, dia, loaded, st]);
+  const ok = st && st.dia === dia ? st : { listas: reales, mudanza: {} };
+  const set = new Set(ok.listas.split(','));
+  return { asentada: (r) => set.has(r.room), mudanza: ok.mudanza };
 }
 
 export function EquipoView({ user, who = '', standalone = false, onLogout = null, movs = [], onOpenMov = null, onVisto = null, resDuenos = [] }) {
@@ -185,6 +215,14 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const libres = new Set(data.libres || []);
   const libre = libres.has(t); // hoy Mary no trabaja: limpian los dueños
   const puedeMarcar = own && libre; // ese día los dueños tildan las tareas
+
+  const habsHoy = roomsOfDay(reservas, marcas, t);
+  const { asentada, mudanza } = useListasSuaves(habsHoy, t, loaded);
+  // Alto de cada habitación: la recién marcada lo mantiene mientras espera, para que la de abajo no pegue un salto
+  const altos = useRef({});
+  useLayoutEffect(() => {
+    rootRef.current?.querySelectorAll('.eq-rw > .it:not(.eq-recien)').forEach((el) => { altos.current[el.dataset.room] = el.offsetHeight; });
+  });
 
   // ── confirmación (en vez de confirm()) ──────────────────────────────────────
   // conToque: en iPhone, el "Sí" da un toque de vibración (check-in y check-out)
@@ -526,7 +564,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
 
   // Habitaciones de hoy + Libres hoy
   const roomsSec = () => {
-    const list = ordenarHoy(roomsOfDay(reservas, marcas, t));
+    const list = ordenarHoy(habsHoy, asentada);
     const occ = new Set(list.filter((r) => r.status !== 'salida').map((r) => r.room));
     const free = ROOMS.filter((r) => !occ.has(r.id) && !cerradaEn(r.id, t)).map((r) => {
       const x = list.find((q) => q.room === r.id);
@@ -574,7 +612,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     const salTareas = srt(tareas.filter((x) => x.tipo === 'salida'));
     const outs = list.filter((r) => r.status === 'salida' || r.status === 'sale_entra').sort((p, q) => p.room.localeCompare(q.room));
     const guia = salTareas.length && outs.length ? (() => {
-      const todas = outs.every((r) => r.ready_at);
+      const todas = outs.every((r) => r.ready_at && asentada(r)); // se achica junto con la mudanza de la última
       const chips = (
         <div className="eq-salp">
           {outs.map((r) => (
@@ -584,11 +622,13 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
           ))}
         </div>
       );
-      if (todas) return <div className="eq-sal ok"><div className="eq-salh"><I n="check" c="g" />{outs.length > 1 ? 'Las que se fueron hoy quedaron listas' : 'La que se fue hoy quedó lista'}</div>{chips}</div>;
       return (
-        <div className="eq-sal">
-          <div className="eq-salh"><I n="sparkles" c="a" />{outs.length > 1 ? 'Para dejarlas listas' : 'Para dejarla lista'}</div>
+        <div className={'eq-sal' + (todas ? ' ok' : '')}>
+          {todas
+            ? <div className="eq-salh"><I n="check" c="g" />{outs.length > 1 ? 'Las que se fueron hoy quedaron listas' : 'La que se fue hoy quedó lista'}</div>
+            : <div className="eq-salh"><I n="sparkles" c="a" />{outs.length > 1 ? 'Para dejarlas listas' : 'Para dejarla lista'}</div>}
           {chips}
+          <Collapse open={!todas}>
           {salTareas.map((x) => {
             const m = String(x.texto).match(/^([^:|]{2,30}):\s*(.+)$/);
             const lab = m ? m[1].trim() : '', partes = (m ? m[2] : x.texto).split('|').map((q) => q.trim().replace(/\.$/, '')).filter(Boolean);
@@ -601,6 +641,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
               </div>
             );
           })}
+          </Collapse>
         </div>
       );
     })() : null;
@@ -647,7 +688,12 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         ? <button className="rbtn eq-llego" onClick={abreLlegada}><I n="rin" /> Hacer Check-in</button>
         : llego ? <div className="rbtn ok"><I n="tick" /> Check-in hecho</div> : null;
       return (
-        <div key={r.room} className={'it ' + (ok ? 'rok' : '') + ' rs-' + r.status + ' ' + (lin ? 'rlin' : '')}>
+        <motion.div key={r.room + '-' + (mudanza[r.room] || 0)} className="eq-rw"
+          initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+          animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+          exit={{ height: 0, opacity: 0, overflow: 'hidden', pointerEvents: 'none' }}
+          transition={RUEDA}>
+        <div data-room={r.room} style={{ minHeight: ok && !asentada(r) ? altos.current[r.room] || 0 : 0 }} className={'it ' + (ok ? 'rok' : '') + (ok && !asentada(r) ? ' eq-recien' : '') + ' rs-' + r.status + ' ' + (lin ? 'rlin' : '')}>
           <div className="rnum"><small>Hab</small>{r.num}</div>
           <div className="tx">
             <span className="rchip">{lin ? 'Cambio de sábanas y toallas' : s.l}</span>{own && dN ? <span className="rday">Día {dN}</span> : null}
@@ -664,9 +710,10 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
             {llegada}
           </div>
         </div>
+        </motion.div>
       );
     };
-    return <div className="rgrp" key="rooms">{head}{sub.length ? <div className="muted rme">{sub.join(' · ')}</div> : null}{guia}{list.map(row)}{freeSec}</div>;
+    return <div className="rgrp" key="rooms">{head}{sub.length ? <div className="muted rme">{sub.join(' · ')}</div> : null}{guia}<AnimatePresence initial={false}>{list.map(row)}</AnimatePresence>{freeSec}</div>;
   };
 
   // Insumos (pendientes agrupados por sector y los repuestos de hoy)
