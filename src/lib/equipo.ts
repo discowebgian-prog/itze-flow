@@ -131,12 +131,15 @@ export function vuelveEl(libres, hoy) {
 
 // Cuando entran 5 o más personas a una habitación, lo que hay que dejar además de lo de siempre (Gian, 26 dic 2026).
 // El colchón extra es para el sofá cama: solo en las que tienen (la 3 tiene 3 matrimoniales y no lleva).
+// Con 3 personas, solo las toallas.
 export const EXTRAS_DESDE = 5;
 export function extrasDe(room, personas) {
+  const toallas = { icn: 'users', t: 'Toallas para ' + personas };
+  if (personas === 3) return [toallas];
   if (!(personas >= EXTRAS_DESDE)) return [];
   return [
     ROOM_BEDS[room]?.sofa ? { icn: 'bed', t: 'Colchón extra para el sofá cama' } : null,
-    { icn: 'users', t: 'Toallas para los ' + personas },
+    toallas,
     { icn: 'drop', t: 'Jabón de ducha grande, en lugar de los chiquitos' },
     { icn: 'package', t: 'Papel higiénico adicional' },
   ].filter(Boolean);

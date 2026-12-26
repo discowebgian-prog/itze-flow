@@ -331,7 +331,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const resById = (id) => (data.allRes || []).find((x) => String(x.id) === String(id));
   // Cuántas personas llegan (toallas, jabones…). Los dueños ya tienen las reservas cargadas en App.
   const personasDe = (id) => (isDueno ? resDuenos.find((x) => String(x.id) === String(id)) : resById(id))?.totalGuests || 0;
-  // Lo extra que hay que dejar cuando entran 5 o más ([] = nada especial)
+  // Lo extra que hay que dejar según cuántos entran ([] = nada especial)
   const extrasHab = (r) => (r.entra_id ? extrasDe(r.room, personasDe(r.entra_id)) : []);
   // Al salir: "Todavía debe $500." si ve los montos, o el aviso sin monto si no los ve ('' = no debe nada)
   const avisoDeuda = (lista) => {
@@ -437,7 +437,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     }
     if (r[key] && !(await confirmar(field === 'lista' ? '¿Desmarcar la habitación ' + r.num + '?' : '¿Desmarcar que salieron de la habitación ' + r.num + '?', 'Sí, desmarcar'))) return;
     const extras = field === 'lista' && !r[key] ? extrasHab(r) : [];
-    if (extras.length && !(await confirmar('Hab ' + r.num + ': entran ' + personasDe(r.entra_id) + ' personas', 'Sí, está todo', true, { lista: extras, pie: '¿Ya quedó todo esto?', no: 'Todavía no' }))) return;
+    if (extras.length && !(await confirmar('Hab ' + r.num + ': entran ' + personasDe(r.entra_id) + ' personas', extras.length > 1 ? 'Sí, está todo' : 'Sí, ya están', true, { lista: extras, pie: extras.length > 1 ? '¿Ya quedó todo esto?' : '¿Ya las dejaste?', no: 'Todavía no' }))) return;
     const now = new Date().toISOString();
     const on = !r[key];
     const row = { propiedad: PROP, fecha: t, habitacion: r.room };
