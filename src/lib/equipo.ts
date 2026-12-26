@@ -5,7 +5,7 @@
 import { supabase } from './supabase';
 import { nowMerida } from './voice';
 import { fmt, addDays } from './dates';
-import { ROOMS } from './constants';
+import { ROOMS, ROOM_BEDS } from './constants';
 import { roomTypeOf, nightPrice, BASE_GUESTS } from './rates';
 import { rowToRes } from './resMap';
 import { cargarCierres } from './cierresDb';
@@ -127,6 +127,22 @@ export function vuelveEl(libres, hoy) {
   let i = 1, d = fmt(new Date(y, m - 1, dd + i));
   while (libres.has(d) && i < 70) { i++; d = fmt(new Date(y, m - 1, dd + i)); }
   return d;
+}
+
+// Cuando entran 5 o más personas a una habitación, lo que hay que dejar además de lo de siempre (Gian, 26 dic 2026).
+// El colchón extra es para el sofá cama: solo en las que tienen (la 3 tiene 3 matrimoniales y no lleva).
+// Con 3 personas, solo las toallas.
+export const EXTRAS_DESDE = 5;
+export function extrasDe(room, personas) {
+  const toallas = { icn: 'users', t: 'Toallas para ' + personas };
+  if (personas === 3) return [toallas];
+  if (!(personas >= EXTRAS_DESDE)) return [];
+  return [
+    ROOM_BEDS[room]?.sofa ? { icn: 'bed', t: 'Colchón extra para el sofá cama' } : null,
+    toallas,
+    { icn: 'drop', t: 'Jabón de ducha grande, en lugar de los chiquitos' },
+    { icn: 'package', t: 'Papel higiénico adicional' },
+  ].filter(Boolean);
 }
 
 // Cambio de sábanas y toallas: cada 5 días de estancia, salvo que se vaya en menos de 2
