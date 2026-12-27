@@ -175,9 +175,36 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 const diaCorto = (d) => { const [, m, dd] = String(d).slice(0, 10).split('-').map(Number); return `${dd} ${MESES[m - 1]}`; };
 const dn = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
+const habN = (h) => 'Hab ' + String(h).replace(/^P/i, '');
+// Recordatorios (supabase/recordatorios_mary.sql): la base decide si hace falta; acá solo se escribe.
+// A Mary de "tú"; a los dueños, qué quedó sin marcar.
+export function recordatorioMensaje(r) {
+  const cant = (n, uno, mas) => (n ? `${n} ${n === 1 ? uno : mas}` : '');
+  const salidas = (r.salidas || []).map(habN), esperan = (r.esperan || []).map(habN), habs = (r.habs || []).map(habN);
+  const falta = yJoin([...habs, cant(Number(r.rutinas), 'rutina', 'rutinas'), cant(Number(r.tareas), 'tarea', 'tareas')].filter(Boolean));
+  if (r.momento === 'duenos') {
+    return { target: 'dueno', title: r.empezo ? 'Mary no cerró el día' : 'Mary no empezó su día en Flow', body: `Sin marcar: ${falta}.` };
+  }
+  if (r.momento === 'cierre') {
+    return falta
+      ? { target: 'equipo', title: 'Antes de irte 🌙', body: `Marca lo que ya hiciste y cierra tu día. Falta: ${falta}.` }
+      : { target: 'equipo', title: 'Ya tienes todo listo 💛', body: 'Solo falta cerrar tu día.' };
+  }
+  if (r.momento === 'listas' && esperan.length) {
+    return { target: 'equipo', title: 'Hoy llega gente 🛏️', body: esperan.length > 1
+      ? `¿Ya están ${yJoin(esperan)}? Marca como listas las que ya quedaron, así podemos recibirlos.`
+      : `¿Ya está ${esperan[0]}? Si ya quedó, márcala como lista, así podemos recibirlos.` };
+  }
+  if (r.momento === 'salidas' && salidas.length) {
+    return { target: 'equipo', title: '¿Ya salieron?', body: `${yJoin(salidas)}: si ya se fueron, márcalo en Flow :)` };
+  }
+  return { target: 'equipo', title: 'Hoy todavía no has marcado nada', body: 'Toca lo que ya hiciste, así todos sabemos cómo va el día :)' };
+}
+
 // { table, type, record, old_record, hab } → { target: 'dueno' | 'equipo', title, body } o null
 export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
   if (!r) return null;
+  if (table === 'recordatorio') return recordatorioMensaje(r);
   if (table === 'equipo_tareas') {
     if (r.tipo === 'programada' || (type === 'INSERT' && r.plantilla_id)) return null;
     const lugar = r.zona ? ` (${r.zona})` : '';
@@ -213,7 +240,10 @@ export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
   if (table === 'equipo_dias') {
     if (r.cerrado && (type === 'INSERT' || !o?.cerrado)) {
       const n = Number(r.pendientes) || 0;
-      return { target: 'dueno', title: `${r.cerrado_por_nombre || 'Mary'} finalizó el día`, body: n ? `Cerró el día con ${n} pendiente${n > 1 ? 's' : ''}. Pasan para mañana.` : 'Cerró el día con todo listo.' };
+      return { target: 'dueno', title: `${r.cerrado_por_nombre || 'Mary'} finalizó el día`, body: [
+        n ? `Cerró el día con ${n} pendiente${n > 1 ? 's' : ''}. Pasan para mañana.` : '',
+        (r.habs_sin_marcar || []).length ? `Sin marcar: ${yJoin(r.habs_sin_marcar.map(habN))}.` : '',
+      ].filter(Boolean).join(' ') || 'Cerró el día con todo listo.' };
     }
     if (r.empezo_en && !o?.empezo_en) return { target: 'dueno', title: 'Mary empezó su día ☀️', body: 'Llegó a las ' + horaMx(r.empezo_en) + '.' };
     return null;
@@ -294,14 +324,15 @@ async function equipoAviso(req, res, { url, anonKey, keys }) {
   // y el resto de lo de Mary ('eq': cuenta hasta que entran a la pestaña Equipo). "Ya salieron" va como 'mov'
   // porque el check-out de Mary queda en los movimientos para marcar "Visto".
   const esCheckout = b.table === 'equipo_habitaciones' && b.record?.salieron_en && !b.old_record?.salieron_en && !(b.record?.lista_en && !b.old_record?.lista_en);
+  const recuerda = b.table === 'recordatorio'; // uno reemplaza al anterior, y si llega tarde ya no sirve
   const badge = msg.target === 'equipo' ? true : b.table === 'equipo_movimientos' || esCheckout ? 'mov' : 'eq';
-  const payload = JSON.stringify({ title: msg.title.slice(0, 80), body: msg.body.slice(0, 300), url: '/', tag: 'itze-eq-' + Date.now(), sticky: true, badge, vib: true });
+  const payload = JSON.stringify({ title: msg.title.slice(0, 80), body: msg.body.slice(0, 300), url: '/', tag: recuerda ? 'itze-eq-recordatorio' : 'itze-eq-' + Date.now(), sticky: true, badge, vib: true });
   let sent = 0;
   const gone = [];
   await Promise.all(
     to.map(async (s) => {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 12 * 3600 });
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: recuerda ? 3600 : 12 * 3600 });
         sent++;
       } catch (e) {
         if (e && (e.statusCode === 404 || e.statusCode === 410)) gone.push(s.endpoint);
