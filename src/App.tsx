@@ -30,7 +30,8 @@ import { notify, notifyError, humanError, SAVED, checkInText, checkOutText, dele
 import { WhoAmI } from './components/ui/WhoAmI';
 import { getDeviceName, setDeviceName } from './lib/device';
 import { syncPush, sendPush } from './lib/push';
-import { ROLES, esDueno, puede, haySesionEquipo, recordarEquipo, volverEquipo } from './lib/roles';
+import { anotarEstado, retoma } from './lib/actualizar';
+import { ROLES, esDueno, puede, haySesionEquipo, recordarEquipo, volverSesion } from './lib/roles';
 import { autoGuardarLocal } from './lib/respaldos';
 import { EquipoHome } from './pages/EquipoHome';
 import { EquipoView } from './pages/equipo/EquipoView';
@@ -44,7 +45,7 @@ import { CierreForm } from './components/CierreForm';
 // ── APP ───────────────────────────────────────────────────────────────────────
 export default function AppMejorada() {
   const [user, setUser] = useState(null);
-  const [volviendo, setVolviendo] = useState(haySesionEquipo); // equipo: recuperando la sesión de este celular
+  const [volviendo, setVolviendo] = useState(() => haySesionEquipo() || !!retoma); // recuperando la sesión (equipo, o recarga por versión nueva)
   const [res, setRes] = useState(INIT_RES);
   // Decisiones de "misma persona / son distintas" sobre huéspedes (tabla huespedes_decisiones)
   const [guestDecisions, setGuestDecisions] = useState([]);
@@ -56,7 +57,7 @@ export default function AppMejorada() {
   // Habitaciones cerradas: al cambiar la lista se redibuja todo (la disponibilidad las lee de lib/cierres)
   const cierres = useCierres();
   const [cierreModal, setCierreModal] = useState(null); // { cierre } para editar · { inicio } para uno nuevo
-  const [tab, setTab] = useState('dashboard');
+  const [tab, setTab] = useState(retoma?.tab || 'dashboard');
   const [highlightStatus, setHighlightStatus] = useState(null);
   const winW = useW();
   const isMobile = winW < 769;
@@ -385,9 +386,11 @@ export default function AppMejorada() {
   useEffect(() => {
     if (!volviendo) return;
     let vivo = true;
-    volverEquipo(supabase).then((u) => { if (vivo) { if (u) setUser(u); setVolviendo(false); } });
+    volverSesion(supabase, !!retoma).then((u) => { if (vivo) { if (u) setUser(u); setVolviendo(false); } });
     return () => { vivo = false; };
   }, []);
+  // Para seguir adentro y en la misma pestaña si la app se actualiza sola
+  anotarEstado(user ? { tab } : null);
   // 1. Verificación de Login
   // Cotizar (antes del "if (!user)": los useState no pueden ir después de un return)
   const [quoterOpen, setQuoterOpen] = useState(false);

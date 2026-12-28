@@ -53,13 +53,14 @@ export function recordarEquipo(user) {
   try { if (user?.role === 'equipo') localStorage.setItem(EQUIPO_K, '1'); else localStorage.removeItem(EQUIPO_K); } catch { /* sin almacenamiento: entra con clave */ }
 }
 // La sesión guardada, si sigue válida y es del equipo. Si no, null (va al login). El perfil se lee siempre de la base.
-export async function volverEquipo(supabase) {
+// cualquiera = true: recarga por versión nueva (src/lib/actualizar.ts); ahí también siguen adentro los dueños.
+export async function volverSesion(supabase, cualquiera = false) {
   const buscar = async () => {
     const { data } = await supabase.auth.getSession();
     const id = data?.session?.user?.id;
     if (!id) return null;
     const { perfil } = await leerPerfil(supabase, id);
-    return perfil?.rol === 'equipo' ? { id, name: perfil.nombre, role: perfil.rol, permisos: perfil.permisos } : null;
+    return perfil && (cualquiera || perfil.rol === 'equipo') ? { id, name: perfil.nombre, role: perfil.rol, permisos: perfil.permisos } : null;
   };
   try {
     return await Promise.race([buscar(), new Promise((r) => setTimeout(() => r(null), 8000))]);
