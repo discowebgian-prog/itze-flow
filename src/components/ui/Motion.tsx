@@ -27,6 +27,7 @@ export function Backdrop({ style = {}, children, ...rest }) {
   const { background, ...s } = style;
   return (
     <motion.div
+      data-tapa=""
       {...rest}
       style={s}
       initial={{ backgroundColor: 'rgba(0,0,0,0)' }}

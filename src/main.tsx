@@ -4,12 +4,14 @@ import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import AppMejorada from './App';
 import { registerSW } from './lib/push';
+import { vigilarVersion } from './lib/actualizar';
 // Estilo de Flow (colores, letra, formas) en un solo lugar
 import './styles/theme.css';
 import './styles/colores.css';
 
 // Service worker solo para los avisos con la app cerrada (no guarda la app en caché)
 registerSW();
+vigilarVersion(); // si se publica una versión nueva, se actualiza sola
 
 // Font y Candado Anti-Zoom para Celulares
 if (typeof document !== 'undefined') {
