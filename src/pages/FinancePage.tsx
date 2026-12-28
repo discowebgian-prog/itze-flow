@@ -232,7 +232,7 @@ export function FinancePage({ reservations, allRes, properties, user, restoreRes
       // ============================================================
       // 3) EL PROMPT MAESTRO
       // ============================================================
-      const prompt = `Actúa como Consultor Senior en Revenue Management (gestión de ingresos hoteleros) de "Itzé Hostel Boutique": 6 habitaciones privadas en Progreso, Yucatán (P6 matrimonial, P4 king, P1, P2, P3 y P5 privadas; la P3 tiene tarifa propia).
+      const prompt = `Actúa como Consultor Senior en Revenue Management (gestión de ingresos hoteleros) de "Itzé Hostel Boutique": 6 habitaciones privadas en Progreso, Yucatán (P6 una cama queen, P4 king, P1, P2, P3 y P5 privadas; la P3 tiene tarifa propia).
 Tu objetivo es maximizar la ganancia operativa por habitación disponible (GOPPAR), no solo la ocupación, y llenar los días flojos (Lun-Mié) sin bajar el precio de Jue-Dom.
 Meta del dueño: acercar la ocupación a ${rmMetaOcupacion}%. En temporada baja hoy está por debajo de 30%.
 Fecha de hoy: ${rmHoy}. Si el mes analizado ya terminó, haz un análisis retrospectivo y proyecta el plan al mes siguiente.
@@ -265,7 +265,7 @@ DATOS DEL HOTEL (${m.label}). Ingresos, ocupación, ADR, RevPAR y GOPPAR conside
 - RevPAR (Lun-Mié): $${metrics.revparEntre} vs RevPAR (Jue-Dom): $${metrics.revparFinde}${metrics.pot ? `
 - % del potencial (ingreso de las habitaciones ÷ todas vendidas cada noche al precio del tarifario vigente): ${metrics.pot.pct}% ($${metrics.pot.earned} de $${metrics.pot.possible}) | Ocupación: ${metrics.pot.occ}% | Cobrado vs tarifario: ${metrics.pot.rate}% | Lun-Mié: ${metrics.pot.entre}% | Jue-Dom: ${metrics.pot.finde}%` : ''}${metrics.prevCmp ? `
 - Mes anterior (${metrics.prevCmp.label}): RevPAR Global $${metrics.prevCmp.revpar} | Lun-Mié $${metrics.prevCmp.entre} | Jue-Dom $${metrics.prevCmp.finde}` : ''}
-- Ocup. Habitaciones 1, 2 y 5 (privadas): ${metrics.oComp}% | Habitación 3: ${metrics.oH3}% | Habitación 4 (king): ${metrics.oKing}% | Habitación 6 (matrimonial): ${metrics.oMat}%${metrics.pax ? `
+- Ocup. Habitaciones 1, 2 y 5 (privadas): ${metrics.oComp}% | Habitación 3: ${metrics.oH3}% | Habitación 4 (king): ${metrics.oKing}% | Habitación 6 (una queen): ${metrics.oMat}%${metrics.pax ? `
 - Personas promedio por habitación ocupada por noche: Lun-Mié ${metrics.pax.entre} (solos ${metrics.pax.entreMix}) | Jue-Dom ${metrics.pax.finde} (solos ${metrics.pax.findeMix}) | Global ${metrics.pax.global}` : ''}
 ${rmBloque("- Distribución de estadía", rmExtra.distribucionEstadia)}
 ${rmBloque("- Ocupación por día de la semana", rmExtra.ocupacionPorDiaSemana)}
@@ -314,7 +314,7 @@ DATOS QUE FALTAN: Los 3 datos más urgentes a cargar en el sistema para mejorar 
     setPaxAsking(m.key);
     try {
       const mix = (x) => `${paxAvg(x)} personas promedio · solos ${paxPct(x, 'solo')}%, parejas ${paxPct(x, 'pareja')}%, 3 o más ${paxPct(x, 'grupo')}% (${x.n} noches)`;
-      const prompt = `Sos consultor de revenue management de Itzé Hostel Boutique, en Progreso, Yucatán (playa, a 30 min de Mérida). Tiene 6 habitaciones privadas: las 1, 2 y 5 para hasta 5 personas (dos camas queen + sofá cama), la 3 para 6 (tres camas matrimoniales), la 4 para 3 (king + cama individual) y la 6 para 2 (matrimonial); la 3 tiene tarifa propia y las 1, 2 y 5 comparten otra. La tarifa incluye 2 personas y cada persona extra paga $200 por noche (los menores de 0 a 6 años no pagan y, con 2 o más adicionales de 7 años o más, uno va sin cargo; máximo 2 sin cargo por habitación). Fin de semana = noches de jueves a domingo. Contexto del lugar: estadías cortas (no se piden mínimos de noches, no lo sugieras); ya hay tarifas diferenciadas Lun–Mié y Jue–Dom y la de Lun–Mié ya funciona como promo de pareja; ubicar a las parejas en las habitaciones chicas cuando están libres ya se hace. No sugieras lo obvio: buscá ideas que no estén ya en marcha.
+      const prompt = `Sos consultor de revenue management de Itzé Hostel Boutique, en Progreso, Yucatán (playa, a 30 min de Mérida). Tiene 6 habitaciones privadas: las 1, 2 y 5 para hasta 5 personas (dos camas queen + sofá cama), la 3 para 6 (tres camas matrimoniales), la 4 para 3 (king + cama individual) y la 6 para 2 (una cama queen); la 3 tiene tarifa propia y las 1, 2 y 5 comparten otra. La tarifa incluye 2 personas y cada persona extra paga $200 por noche (los menores de 0 a 6 años no pagan y, con 2 o más adicionales de 7 años o más, uno va sin cargo; máximo 2 sin cargo por habitación). Fin de semana = noches de jueves a domingo. Contexto del lugar: estadías cortas (no se piden mínimos de noches, no lo sugieras); ya hay tarifas diferenciadas Lun–Mié y Jue–Dom y la de Lun–Mié ya funciona como promo de pareja; ubicar a las parejas en las habitaciones chicas cuando están libres ya se hace. No sugieras lo obvio: buscá ideas que no estén ya en marcha.
 
 QUIÉNES VINIERON EN ${m.label.toUpperCase()} (noches ocupadas hasta hoy):
 - Lun-Mié: ${mix(st.entre)}

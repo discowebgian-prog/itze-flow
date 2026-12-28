@@ -192,7 +192,7 @@ export const ROOM_DESC_EN = {
   P3: 'three double beds',
   P4: 'king bed + single bed',
   P5: 'two queen beds + sofa bed',
-  P6: 'double bed',
+  P6: 'queen bed',
 };
 const DAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

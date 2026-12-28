@@ -30,7 +30,7 @@ export const ROOM_DESC = {
   P3: 'tres camas matrimoniales',
   P4: 'cama king + cama individual',
   P5: 'dos camas queen + sofá cama',
-  P6: 'cama matrimonial',
+  P6: 'cama queen',
 };
 
 // Camas de cada habitación, para la sugerencia de Cotizar (¿comparten cama? ¿usan el sofá cama?):
