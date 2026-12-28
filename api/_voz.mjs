@@ -181,9 +181,15 @@ var ROOM_TYPES = [
 var roomTypeOf = (roomId) => ROOM_TYPES.find((t) => t.rooms.includes(roomId)) || null;
 var isFindeDow = (d) => d === 0 || d >= 4;
 var isNormal = (p) => !p.desde && !p.hasta;
-var periodNights = (p) => isNormal(p) ? Infinity : diffDays(p.desde, p.hasta) + 1;
+var looseDays = (p) => Array.isArray(p?.fechas) && p.fechas.length ? p.fechas : null;
+function coversNight(p, dateStr) {
+  if (isNormal(p) || !p.desde || !p.hasta) return false;
+  const l = looseDays(p);
+  return l ? l.includes(dateStr) : p.desde <= dateStr && dateStr <= p.hasta;
+}
+var periodNights = (p) => isNormal(p) ? Infinity : looseDays(p)?.length || diffDays(p.desde, p.hasta) + 1;
 function periodFor(dateStr, periods = []) {
-  const cands = periods.filter((p) => !isNormal(p) && p.desde <= dateStr && dateStr <= p.hasta);
+  const cands = periods.filter((p) => coversNight(p, dateStr));
   if (cands.length) {
     return [...cands].sort(
       (a, b) => periodNights(a) - periodNights(b) || String(b.creado_en || "").localeCompare(String(a.creado_en || ""))

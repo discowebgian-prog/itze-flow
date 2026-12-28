@@ -90,13 +90,74 @@ export const isFindeDow = (d) => d === 0 || d >= 4;
 // La Normal es la que no tiene fechas
 export const isNormal = (p) => !p.desde && !p.hasta;
 
+// Días sueltos (28 dic 2026): `fechas` = ['2027-02-03', '2027-02-04', '2027-02-10'], en orden.
+// desde/hasta son la primera y la última, pero el período rige SOLO en esas noches, no en las del medio.
+// Sin `fechas` (lo de siempre) rige todas las noches de desde a hasta.
+export const looseDays = (p) => (Array.isArray(p?.fechas) && p.fechas.length ? p.fechas : null);
+
+// ¿El período incluye esa noche? Usar siempre esto: nunca comparar desde/hasta a mano.
+export function coversNight(p, dateStr) {
+  if (isNormal(p) || !p.desde || !p.hasta) return false;
+  const l = looseDays(p);
+  return l ? l.includes(dateStr) : p.desde <= dateStr && dateStr <= p.hasta;
+}
+
 // Cantidad de noches de un período con fechas (desde y hasta incluidas)
-export const periodNights = (p) => (isNormal(p) ? Infinity : diffDays(p.desde, p.hasta) + 1);
+export const periodNights = (p) => (isNormal(p) ? Infinity : looseDays(p)?.length || diffDays(p.desde, p.hasta) + 1);
+
+// Todas las noches entre dos fechas, incluidas
+export function daysBetween(a, b) {
+  const out = [];
+  for (let d = parseD(a); fmt(d) <= b; d = addDays(d, 1)) out.push(fmt(d));
+  return out;
+}
+
+// Agrupa días en tramos seguidos: [['2027-02-03','2027-02-04'], ['2027-02-10','2027-02-10']]
+export function runsOf(days = []) {
+  const out = [];
+  [...days].sort().forEach((d) => {
+    const last = out[out.length - 1];
+    if (last && fmt(addDays(parseD(last[1]), 1)) === d) last[1] = d;
+    else out.push([d, d]);
+  });
+  return out;
+}
+
+// Días tocados → lo que se guarda. Si son todos seguidos es un período común (sin `fechas`).
+export function datesToRow(days = []) {
+  const l = [...new Set(days)].sort();
+  if (!l.length) return { desde: '', hasta: '', fechas: null };
+  return { desde: l[0], hasta: l[l.length - 1], fechas: runsOf(l).length > 1 ? l : null };
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+// "3, 4 y 10 de febrero" · "3 al 6 y 10 de febrero" · "27 de febrero y 3 de marzo" (con año si no es el de `year`)
+export function daysText(days = [], year = new Date().getFullYear()) {
+  const byMonth = [];
+  // Cada tramo se corta al cambiar de mes; de 3 días o más va como "3 al 6"
+  [...days].sort().forEach((d) => {
+    const m = d.slice(0, 7);
+    const g = byMonth[byMonth.length - 1];
+    if (g && g.m === m) g.days.push(d);
+    else byMonth.push({ m, days: [d] });
+  });
+  const y = (a) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} y ${a[a.length - 1]}`);
+  const n = (d) => Number(d.slice(8));
+  const parts = byMonth.map((g, i) => {
+    const t = runsOf(g.days).flatMap(([a, b]) => (n(b) - n(a) >= 2 ? [`${n(a)} al ${n(b)}`] : a === b ? [`${n(a)}`] : [`${n(a)}`, `${n(b)}`]));
+    const yr = Number(g.m.slice(0, 4));
+    const next = byMonth[i + 1];
+    // El año va una sola vez, en el último mes de ese año
+    const conAnio = byMonth.some((x) => Number(x.m.slice(0, 4)) !== year) && (!next || next.m.slice(0, 4) !== g.m.slice(0, 4));
+    return `${y(t)} de ${MESES[Number(g.m.slice(5)) - 1]}${conAnio ? ` de ${yr}` : ''}`;
+  });
+  return parts.length > 2 ? parts.join(' · ') : parts.join(' y ');
+}
 
 // Período que rige una noche ('YYYY-MM-DD'): el más corto de los que la incluyen;
 // si empatan, el creado más recientemente. Sin ninguno, la Normal.
 export function periodFor(dateStr, periods = []) {
-  const cands = periods.filter((p) => !isNormal(p) && p.desde <= dateStr && dateStr <= p.hasta);
+  const cands = periods.filter((p) => coversNight(p, dateStr));
   if (cands.length) {
     return [...cands].sort(
       (a, b) =>
@@ -138,8 +199,16 @@ export function nightPrice(dateStr, typeId, periods = []) {
 export function overlapsOf(period, periods = []) {
   if (isNormal(period) || !period.desde || !period.hasta) return [];
   return periods.filter(
-    (p) => p.id !== period.id && !isNormal(p) && p.desde <= period.hasta && period.desde <= p.hasta
+    (p) => p.id !== period.id && !isNormal(p) && p.desde <= period.hasta && period.desde <= p.hasta && sharedNights(p, period).length > 0
   );
+}
+
+// Noches que comparten dos períodos con fechas
+export function sharedNights(a, b) {
+  const from = a.desde > b.desde ? a.desde : b.desde;
+  const to = a.hasta < b.hasta ? a.hasta : b.hasta;
+  if (from > to) return [];
+  return daysBetween(from, to).filter((d) => coversNight(a, d) && coversNight(b, d));
 }
 
 // ── COTIZADOR ─────────────────────────────────────────────────────────────────
