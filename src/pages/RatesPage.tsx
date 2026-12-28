@@ -17,9 +17,16 @@ import {
   isFindeDow,
   pricesOf,
   hasOwnPrices,
+  looseDays,
+  coversNight,
+  daysBetween,
+  datesToRow,
+  daysText,
+  sharedNights,
 } from '../lib/rates';
 import { Icon, ic } from '../components/ui/Icon';
 import { Collapse } from '../components/ui/Motion';
+import { DaysCalendar } from '../components/ui/DaysCalendar';
 
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const MES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -38,6 +45,9 @@ const fmtRange = (a, b) => {
   return `${da.getDate()} – ${fmtDay(b)}`;
 };
 
+// Fechas de un período en palabras: "3, 4 y 10 de febrero" si son días sueltos, "1 – 30 nov 2026" si son seguidos
+const periodText = (p) => (looseDays(p) ? daysText(looseDays(p), TODAY.getFullYear()) : fmtRange(p.desde, p.hasta));
+
 // Colores para distinguir períodos en "Cómo queda"
 const PERIOD_COLORS = [
   { bg: 'var(--c-FEF3C7)', txt: 'var(--c-92400E)', border: 'var(--c-FCD34D)' },
@@ -55,6 +65,11 @@ function statusOf(p) {
   const t = todayStr();
   if (p.hasta < t) return { label: 'Terminado', bg: 'var(--c-F3F4F6)', txt: 'var(--mut)' };
   if (p.desde > t) return { label: 'Próximo', bg: 'var(--c-E0F2FE)', txt: 'var(--c-0369A1)' };
+  // Días sueltos: hoy cae entre medio, pero no es uno de los elegidos
+  if (!coversNight(p, t)) {
+    const d = parseD(looseDays(p).find((x) => x > t));
+    return { label: `Sigue el ${d.getDate()} ${MES[d.getMonth()]}`, bg: 'var(--c-E0F2FE)', txt: 'var(--c-0369A1)' };
+  }
   return { label: 'Vigente hoy', bg: 'var(--c-DCFCE7)', txt: 'var(--c-15803D)' };
 }
 
@@ -69,7 +84,7 @@ const emptyPrecios = (from) =>
 
 // ── PÁGINA DE TARIFAS ─────────────────────────────────────────────────────────
 export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, isMobile, prefill = null, onPrefillUsed = null }) {
-  const [editing, setEditing] = useState(null); // { id?, nombre, desde, hasta, precios, normal }
+  const [editing, setEditing] = useState(null); // { id?, nombre, modo, desde, hasta, dias, precios, normal }; modo: 'rango' | 'dias'
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [confirmDelId, setConfirmDelId] = useState(null);
@@ -92,28 +107,43 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
   const startNew = () => {
     setErr('');
     setConfirmDelId(null);
-    setEditing({ nombre: '', desde: '', hasta: '', precios: emptyPrecios(normal?.precios), normal: false });
+    setEditing({ nombre: '', modo: 'rango', desde: '', hasta: '', dias: [], precios: emptyPrecios(normal?.precios), normal: false });
   };
   // Desde un evento de Inicio ("Crear fecha especial"): abre el período nuevo con nombre y fechas puestos
   useEffect(() => {
     if (!prefill || !canEdit || loading) return;
     setErr('');
     setConfirmDelId(null);
-    setEditing({ nombre: prefill.nombre || '', desde: prefill.desde || '', hasta: prefill.hasta || '', precios: emptyPrecios(normal?.precios), normal: false });
+    setEditing({ nombre: prefill.nombre || '', modo: 'rango', dias: [], desde: prefill.desde || '', hasta: prefill.hasta || '', precios: emptyPrecios(normal?.precios), normal: false });
     onPrefillUsed && onPrefillUsed();
     setTimeout(() => document.getElementById('editor-periodo')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
   }, [prefill, canEdit, loading]);
   const startEdit = (p) => {
     setErr('');
     setConfirmDelId(null);
-    setEditing({ id: p.id, nombre: p.nombre, desde: p.desde || '', hasta: p.hasta || '', precios: emptyPrecios(p.precios), normal: isNormal(p) });
+    const dias = looseDays(p);
+    // Con días sueltos, Desde/Hasta arranca vacío: si trajera la primera y la última, sumaría sin querer las del medio
+    setEditing({ id: p.id, nombre: p.nombre, modo: dias ? 'dias' : 'rango', desde: dias ? '' : p.desde || '', hasta: dias ? '' : p.hasta || '', dias: dias || [], teniaFechas: !!dias, precios: emptyPrecios(p.precios), normal: isNormal(p) });
+  };
+
+  // Las fechas del formulario según el modo elegido: { desde, hasta, fechas }
+  const datesOf = (e) => (e.modo === 'dias' ? datesToRow(e.dias) : { desde: e.desde, hasta: e.hasta, fechas: null });
+  // Al pasar a "Días sueltos" los días del desde/hasta quedan marcados, para sacar o sumar; al volver no se pierde nada
+  const setModo = (modo) => {
+    const e = editing;
+    if (modo === e.modo) return;
+    setErr('');
+    const traer = modo === 'dias' && !e.dias.length && e.desde && e.hasta && e.desde <= e.hasta;
+    setEditing({ ...e, modo, dias: traer ? daysBetween(e.desde, e.hasta) : e.dias });
   };
 
   const save = async () => {
     const e = editing;
+    const f = datesOf(e);
     if (!e.normal && !e.nombre.trim()) return setErr('Poné un nombre (ej. "Navidad" o "Promo enero").');
-    if (!e.normal && (!e.desde || !e.hasta)) return setErr('Elegí desde y hasta qué noche rige.');
-    if (!e.normal && e.desde > e.hasta) return setErr('La fecha "Hasta" no puede ser antes que "Desde".');
+    if (!e.normal && e.modo === 'dias' && !e.dias.length) return setErr('Tocá en el calendario al menos una noche.');
+    if (!e.normal && (!f.desde || !f.hasta)) return setErr('Elegí desde y hasta qué noche rige.');
+    if (!e.normal && f.desde > f.hasta) return setErr('La fecha "Hasta" no puede ser antes que "Desde".');
     for (const ty of ROOM_TYPES) {
       const p = e.precios[ty.id];
       if (!(Number(p.entre) > 0) || !(Number(p.finde) > 0)) return setErr(`Falta el precio de ${ty.label} (Lun–Mié y Jue–Dom).`);
@@ -127,8 +157,10 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
     );
     const row = {
       nombre: e.normal ? 'Normal' : e.nombre.trim(),
-      desde: e.normal ? null : e.desde,
-      hasta: e.normal ? null : e.hasta,
+      desde: e.normal ? null : f.desde,
+      hasta: e.normal ? null : f.hasta,
+      // Solo si hace falta: así lo de siempre se guarda igual aunque la base no tenga la columna
+      ...(f.fechas || e.teniaFechas ? { fechas: f.fechas } : {}),
       precios,
       actualizado_en: new Date().toISOString(),
     };
@@ -222,8 +254,10 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
         style={{ width: '100%', padding: '8px 8px', border: '1px solid var(--line)', borderRadius: 'var(--r-field)', background: 'var(--card)', color: 'var(--ink)', fontSize: 15, fontWeight: 700, fontFamily: 'inherit', textAlign: 'right', boxSizing: 'border-box', minHeight: 42, outline: 'none' }}
       />
     );
-    const draft = { ...e, id: e.id || '__nuevo__', creado_en: new Date().toISOString() };
-    const overlaps = !e.normal && e.desde && e.hasta && e.desde <= e.hasta ? overlapsOf(draft, periods) : [];
+    const dates = datesOf(e);
+    const okDates = !e.normal && dates.desde && dates.hasta && dates.desde <= dates.hasta;
+    const draft = { ...e, ...dates, id: e.id || '__nuevo__', creado_en: new Date().toISOString() };
+    const overlaps = okDates ? overlapsOf(draft, periods) : [];
     const lbl = { display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--mut)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: 0.4 };
     const inp = { width: '100%', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 'var(--r-field)', background: 'var(--card)', color: 'var(--ink)', fontSize: 15, fontFamily: 'inherit', boxSizing: 'border-box', minHeight: 42, outline: 'none' };
 
@@ -238,7 +272,31 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
               <label style={lbl}>Nombre</label>
               <input value={e.nombre} onChange={(ev) => setEditing({ ...e, nombre: ev.target.value })} placeholder="Ej. Navidad, Puente de marzo, Promo enero" style={inp} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 6 }}>
+            <label style={lbl}>¿Qué noches?</label>
+            <div role="group" aria-label="Cómo elegir las noches" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3, padding: 3, borderRadius: 'var(--r-field)', background: 'var(--fill)', marginBottom: 12 }}>
+              {[['rango', 'Desde / hasta'], ['dias', 'Días sueltos']].map(([id, label]) => {
+                const on = e.modo === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setModo(id)}
+                    style={{ minHeight: 40, border: 'none', borderRadius: 10, background: on ? 'var(--card)' : 'transparent', boxShadow: on ? 'var(--shadow)' : 'none', color: on ? 'var(--acc)' : 'var(--ink-2)', fontFamily: 'inherit', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            {e.modo === 'dias' && (
+              <DaysCalendar
+                days={e.dias}
+                min={t}
+                onChange={(dias) => { setErr(''); setEditing({ ...e, dias }); }}
+              />
+            )}
+            {e.modo === 'rango' && <><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 6 }}>
               <div>
                 <label style={lbl}>Desde la noche del</label>
                 <input type="date" value={e.desde} onChange={(ev) => setEditing({ ...e, desde: ev.target.value, hasta: e.hasta && e.hasta < ev.target.value ? ev.target.value : e.hasta })} style={inp} />
@@ -250,15 +308,15 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--mut)', marginBottom: 12 }}>
               Son noches: “hasta el 24” incluye la noche del 24 al 25.
-              {e.desde && e.hasta && e.desde <= e.hasta && <b> {periodNights(e)} {periodNights(e) === 1 ? 'noche' : 'noches'}.</b>}
-            </div>
+              {e.desde && e.hasta && e.desde <= e.hasta && <b> {periodNights(draft)} {periodNights(draft) === 1 ? 'noche' : 'noches'}.</b>}
+            </div></>}
             {overlaps.length > 0 && (
               <div style={{ background: 'var(--c-FFFBEB)', borderRadius: 'var(--r-field)', padding: '10px 12px', fontSize: 13, color: 'var(--c-92400E)', marginBottom: 12, lineHeight: 1.45 }}>
                 {overlaps.map((o) => {
                   const wins = periodNights(draft) <= periodNights(o);
                   return (
                     <div key={o.id}>
-                      Se pisa con <b>«{o.nombre}»</b> ({fmtRange(o.desde, o.hasta)}). En esos días manda <b>«{wins ? e.nombre || 'este' : o.nombre}»</b>, por ser el más corto.
+                      Se pisa con <b>«{o.nombre}»</b> {looseDays(o) || looseDays(draft) ? `el ${daysText(sharedNights(o, draft), TODAY.getFullYear())}` : `(${fmtRange(o.desde, o.hasta)})`}. En esos días manda <b>«{wins ? e.nombre || 'este' : o.nombre}»</b>, por ser el más corto.
                     </div>
                   );
                 })}
@@ -327,7 +385,7 @@ export function RatesPage({ periods = [], ok, loading, canEdit, user, onReload, 
               )}
             </div>
             <div style={{ fontSize: 13, color: 'var(--mut)', marginTop: 3 }}>
-              {isNormal(p) ? 'Todos los días que no tengan otro período' : `${fmtRange(p.desde, p.hasta)} · ${periodNights(p)} ${periodNights(p) === 1 ? 'noche' : 'noches'}`}
+              {isNormal(p) ? 'Todos los días que no tengan otro período' : `${periodText(p)} · ${periodNights(p)} ${periodNights(p) === 1 ? 'noche' : 'noches'}`}
             </div>
           </div>
           {canEdit && !editing && (

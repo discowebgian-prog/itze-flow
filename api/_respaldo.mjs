@@ -453,6 +453,7 @@ export async function armarPlanilla(datos, { ahora = new Date() } = {}) {
       { key: 'nombre', t: 'Período', w: 22 },
       { key: 'desde', t: 'Desde la noche del', w: 14, fmt: FECHA },
       { key: 'hasta', t: 'Hasta la noche del', w: 14, fmt: FECHA },
+      { key: 'sueltos', t: 'Solo estas noches', w: 26, wrap: true },
       ...TIPOS_TARIFA.flatMap(([k, n]) => [
         { key: `${k}_entre`, t: `${n} · Lun–Mié`, w: 13, fmt: PESOS },
         { key: `${k}_finde`, t: `${n} · Jue–Dom`, w: 13, fmt: PESOS },
@@ -467,6 +468,8 @@ export async function armarPlanilla(datos, { ahora = new Date() } = {}) {
         let p = tf.precios;
         if (typeof p === 'string') { try { p = JSON.parse(p); } catch { p = {}; } }
         const o = { nombre: txt(tf.nombre) || (tf.desde ? 'Período' : 'Normal'), desde: aFecha(tf.desde) || 'Siempre', hasta: aFecha(tf.hasta) || '' };
+        // Días sueltos: rige solo esas noches, no todas las de desde a hasta
+        o.sueltos = Array.isArray(tf.fechas) ? tf.fechas.map((f) => txt(f).slice(0, 10).split('-').reverse().join('/')).join(', ') : '';
         for (const [k] of TIPOS_TARIFA) {
           const x = p?.[k] || {};
           o[`${k}_entre`] = x.entre ? num(x.entre) : '';
