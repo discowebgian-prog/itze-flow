@@ -30,7 +30,7 @@ import { notify, notifyError, humanError, SAVED, checkInText, checkOutText, dele
 import { WhoAmI } from './components/ui/WhoAmI';
 import { getDeviceName, setDeviceName } from './lib/device';
 import { syncPush, sendPush } from './lib/push';
-import { ROLES, esDueno, puede } from './lib/roles';
+import { ROLES, esDueno, puede, haySesionEquipo, recordarEquipo, volverEquipo } from './lib/roles';
 import { autoGuardarLocal } from './lib/respaldos';
 import { EquipoHome } from './pages/EquipoHome';
 import { EquipoView } from './pages/equipo/EquipoView';
@@ -44,6 +44,7 @@ import { CierreForm } from './components/CierreForm';
 // ── APP ───────────────────────────────────────────────────────────────────────
 export default function AppMejorada() {
   const [user, setUser] = useState(null);
+  const [volviendo, setVolviendo] = useState(haySesionEquipo); // equipo: recuperando la sesión de este celular
   const [res, setRes] = useState(INIT_RES);
   // Decisiones de "misma persona / son distintas" sobre huéspedes (tabla huespedes_decisiones)
   const [guestDecisions, setGuestDecisions] = useState([]);
@@ -367,6 +368,7 @@ export default function AppMejorada() {
 
   // Cierra la sesión de este dispositivo; el resto del equipo sigue conectado.
   const handleLogout = async () => {
+    recordarEquipo(null);
     await supabase.auth.signOut({ scope: 'local' });
     setRes([]);
     setUser(null);
@@ -378,6 +380,14 @@ export default function AppMejorada() {
     [res, guestDecisions, decisionsOk]
   );
 
+  // El equipo (Mary) queda con la sesión abierta en su celular: antes, cada vez que el teléfono cerraba la app
+  // había que escribir la clave de nuevo, y un aviso la llevaba al login. Los dueños siguen entrando con clave.
+  useEffect(() => {
+    if (!volviendo) return;
+    let vivo = true;
+    volverEquipo(supabase).then((u) => { if (vivo) { if (u) setUser(u); setVolviendo(false); } });
+    return () => { vivo = false; };
+  }, []);
   // 1. Verificación de Login
   // Cotizar (antes del "if (!user)": los useState no pueden ir después de un return)
   const [quoterOpen, setQuoterOpen] = useState(false);
@@ -416,7 +426,8 @@ export default function AppMejorada() {
   // Movimientos de Mary con reservas (paso 9): solo dueños; lista para marcar "Visto" en Inicio y en Equipo
   const movs = useMovimientos(!!user && esDueno(user), tab === 'equipo');
 
-  if (!user) return <Login onLogin={setUser} />;
+  if (!user && volviendo) return <div style={{ minHeight: '100vh', background: 'var(--bg)' }} />;
+  if (!user) return <Login onLogin={(u) => { recordarEquipo(u); setUser(u); }} />;
   // Equipo (y staff, sin uso todavía): no ve nada del resto de Flow.
   // Con el permiso "limpieza" (Mary) ve su sección Equipo, igual que hoy en Itzé Limpieza (paso 5).
   if (!esDueno(user)) return puede(user, 'limpieza')

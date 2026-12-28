@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } fr
 import { supabase } from '../../lib/supabase';
 import { notify, notifyError, nowMerida } from '../../lib/voice';
 import {
-  PROP, hoyStr, mananaStr, prevOf, hhmm, ampm, money, RST, roomsOfDay, linOn, ordenarHoy, stayDay, priceToday,
+  PROP, SALIDA, hoyStr, mananaStr, prevOf, hhmm, ampm, money, RST, roomsOfDay, linOn, ordenarHoy, stayDay, priceToday,
   ALLZ, ALLH, ZONE_ROOMS, COMMON, PRIV, SECTORES, sectorOf, DOWS, progLabel, loadEquipo, shrink, WA,
   faltaLimpiar, quedoPorLibre, vuelveEl, extrasDe,
 } from '../../lib/equipo';
@@ -242,6 +242,11 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
   const fij = srt(mine.filter((x) => x.tipo === 'rutina'));
   const total = mine.length, done = mine.filter(isDone).length, all = total > 0 && done === total;
   const pendNames = mine.filter((x) => !isDone(x)).map((x) => x.texto);
+  // Habitaciones que ya tendrían que estar marcadas. Con late check-out y el huésped todavía adentro, no cuenta.
+  const horaYa = String(nowMerida().getHours()).padStart(2, '0') + ':' + String(nowMerida().getMinutes()).padStart(2, '0');
+  const pendHabs = habsHoy.filter((r) => !r.ready_at && !(r.sale_id && !r.out_at && r.departure > SALIDA && r.departure > horaYa));
+  const pendTareas = [...late, ...back, ...hoy, ...fij].filter((x) => !isDone(x));
+  const abrirCierre = () => role === 'mary' && setFin(pendNames.length || pendHabs.length ? 'warn' : 'first');
   const pct = total ? Math.round((done / total) * 100) : 0;
 
   useEffect(() => {
@@ -300,9 +305,19 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     if (error) fail(error);
   }
   async function closeDay() {
-    const { error } = await supabase.from('equipo_dias').upsert({ propiedad: PROP, fecha: t, cerrado: true, cerrado_en: new Date().toISOString(), cerrado_por_nombre: myName, pendientes: pendNames.length });
+    const { error } = await supabase.from('equipo_dias').upsert({ propiedad: PROP, fecha: t, cerrado: true, cerrado_en: new Date().toISOString(), cerrado_por_nombre: myName, pendientes: pendNames.length, habs_sin_marcar: pendHabs.map((r) => r.room) });
     if (error) return fail(error);
     setFin(null); setSup(null); setShowDay(false); burst(); refresh();
+  }
+
+  // "Salir" no cierra el día: si lo empezó y no lo cerró, se lo recuerda
+  async function salir() {
+    if (role === 'mary' && loaded && started && !closed && !libre) {
+      const r = await confirmar('Todavía no has cerrado tu día', 'Cerrar mi día', false, { pie: 'Toma un momento y nos ayuda a saber cómo quedó todo.', no: 'Salir sin cerrar' });
+      if (r === null) return;
+      if (r) { abrirCierre(); return; }
+    }
+    onLogout();
   }
 
   // ── Reservas de Mary (paso 9) ───────────────────────────────────────────────
@@ -821,7 +836,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         <div className="big"><I n={mi} c={mc} />{mt}</div>
         {total ? <><div className="bar"><i style={{ width: pct + '%' }} /></div><div className="muted">{done} de {total} hechas</div></> : null}
         {view === 'mary' && total && !done ? <div className="hint"><I n="check" /> Toca el círculo en cuanto termines cada tarea :)</div> : null}
-        {view === 'mary' ? (closed ? <div className="closed"><I n="check" c="g" /> Día cerrado · Gracias por todo 💛</div> : all ? <button className="btn fin2" onClick={() => role === 'mary' && setFin(pendNames.length ? 'warn' : 'first')}><I n="moon" /> Cerrar el día</button> : null) : null}
+        {view === 'mary' ? (closed ? <div className="closed"><I n="check" c="g" /> Día cerrado · Gracias por todo 💛</div> : all ? <button className="btn fin2" onClick={abrirCierre}><I n="moon" /> Cerrar el día</button> : null) : null}
       </div>
       {movSec()}
       {view === 'owner'
@@ -840,14 +855,14 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       {view === 'owner' && !closed && !libre ? <div className="muted" style={{ margin: '8px 4px' }}>Cierre del día: pendiente</div> : null}
       {own ? <UsoMary movs={movs} /> : null}
       {!supTop ? supSec() : null}
-      {view === 'owner' && closed ? (pendNames.length
-        ? <div className="card endo"><I n="alert" c="r" /> Mary cerró el día con {pendNames.length} pendiente{pendNames.length > 1 ? 's' : ''}. Pasan para mañana.</div>
+      {view === 'owner' && closed ? (pendNames.length || pendHabs.length
+        ? <div className="card endo"><I n="alert" c="r" /> Mary cerró el día{pendNames.length ? ` con ${pendNames.length} pendiente${pendNames.length > 1 ? 's' : ''}. Pasan para mañana.` : '.'}{pendHabs.length ? ` Sin marcar: ${pendHabs.map((r) => 'Hab ' + r.num).join(', ')}.` : ''}</div>
         : <div className="muted" style={{ margin: '8px 4px' }}><I n="check" c="g" /> Mary cerró el día con todo listo.</div>) : null}
       {view === 'mary' && !closed && !all ? (
         <div className="card endc">
           <div className="endt"><I n="moon" c="a" /> ¿Terminaste por hoy?</div>
           <div className="muted">Aunque haya quedado algo, cierra el día y cuéntanos qué faltó.</div>
-          <button className="btn g fin2" onClick={() => role === 'mary' && setFin(pendNames.length ? 'warn' : 'first')}>Finalizar día</button>
+          <button className="btn g fin2" onClick={abrirCierre}>Finalizar día</button>
         </div>
       ) : null}
     </>;
@@ -862,7 +877,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
           {canBook ? <button className="pill" onClick={() => setForm({ initial: null, key: Date.now() })}><I n="cal" c="a" /> Reservar</button> : null}
           {!isDueno && !pushOn ? <button className="pill" onClick={activarAvisos}><I n="bell" c="a" /> Activar avisos</button> : null}
           {isDueno ? <button className="pill" onClick={() => setView(view === 'owner' ? 'mary' : 'owner')}>{view === 'owner' ? 'Ver como Mary' : 'Volver a dueños'}</button> : null}
-          {onLogout ? <button className="pill" onClick={onLogout}>Salir</button> : null}
+          {onLogout ? <button className="pill" onClick={salir}>Salir</button> : null}
         </div>
       </div>
       {body}
@@ -883,7 +898,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       {libreOpen ? <LibreSheet libres={libres} hoy={t} onToggle={marcarLibre} onClose={() => setLibreOpen(false)} /> : null}
       {sup ? <SupSheet insumos={insumos} myName={myName} fin={sup.fin}
         onClose={(ok) => { const f = sup.fin; setSup(null); refresh(); if (f) { if (ok) closeDay(); else setFin('sup'); } }} /> : null}
-      {fin && fin !== 'note' ? <FinSheet mode={fin} pendNames={pendNames}
+      {fin && fin !== 'note' ? <FinSheet mode={fin} tareas={pendTareas} habs={pendHabs} onTarea={tog} onHab={(r, campo) => markRoom(r, campo)}
         onYes={() => { if (fin === 'warn') setFin('first'); else if (fin === 'sup') { setFin(null); setSup({ fin: true }); } else { finStep.current = fin; setFin('note'); setSheet({}); } }}
         onNo={() => { if (fin === 'warn') setFin(null); else if (fin === 'sup') closeDay(); else setFin('sup'); }}
         onClose={() => setFin(null)} /> : null}
@@ -937,7 +952,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       {standalone ? <Toast isMobile={isMobile} /> : null}
       {zoom ? <div className="zoom on" onClick={() => setZoom('')}><img src={zoom} alt="" /></div> : null}
       {ask ? (
-        <div className="sheet on" onClick={(e) => { if (e.target === e.currentTarget) { ask.resolve(false); setAsk(null); } }}>
+        <div className="sheet on" onClick={(e) => { if (e.target === e.currentTarget) { ask.resolve(null); setAsk(null); } }}>
           <div className="fdbox">
             <div className="fdt" style={{ fontSize: 22 }}>{ask.text}</div>
             {ask.lista ? <div className="eq-extl">{ask.lista.map((x) => <span key={x.t}><I n={x.icn} c="a" />{x.t}</span>)}</div> : null}
@@ -1130,13 +1145,23 @@ function SupSheet({ insumos, myName, fin, onClose }) {
 }
 
 // ── Cerrar el día (2 pasos) ───────────────────────────────────────────────────
-function FinSheet({ mode, pendNames, onYes, onNo, onClose }) {
-  const n = pendNames.length;
+// Lo que falta se marca acá mismo, sin volver a la lista
+function FinSheet({ mode, tareas, habs, onTarea, onHab, onYes, onNo, onClose }) {
+  const n = tareas.length + habs.length;
   let step = '', title, msg, no, yes, noCls = 'btn g fdbig', yesCls = 'btn g fdbig';
   if (mode === 'warn') {
-    title = n === 1 ? 'Te queda 1 tarea sin marcar' : `Te quedan ${n} tareas sin marcar`;
-    msg = <><div className="fdl">{pendNames.slice(0, 4).map((x, i) => <div key={i}>• {x}</div>)}{n > 4 ? '…' : null}</div>¿Ya las hiciste? Regresa y márcalas como listas. Si no se pudieron, los pendientes de hoy pasarán para mañana.</>;
-    no = <><I n="tick" /> Regresar a mi lista</>; yes = 'Lo dejamos para mañana'; noCls = 'btn fdbig';
+    title = n === 0 ? '¡Listo, quedó todo marcado!' : n === 1 ? 'Te queda 1 cosa sin marcar' : `Te quedan ${n} cosas sin marcar`;
+    const accion = (r) => (r.sale_id && !r.out_at ? ['salieron', 'Ya salieron'] : ['lista', r.status === 'estancia' ? (linOn(r, r.date) ? 'Cambio hecho' : 'Repaso hecho') : 'Ya está lista']);
+    msg = n ? <>
+      Toca lo que ya hiciste.
+      <div className="eq-finl">
+        {habs.map((r) => { const [campo, txt] = accion(r); return <button key={r.room + campo} onClick={() => onHab(r, campo)}><I n="circ" /><span><b>Hab {r.num}</b> · {txt}</span></button>; })}
+        {tareas.map((x) => <button key={x.id} onClick={() => onTarea(x)}><I n="circ" /><span>{x.texto}</span></button>)}
+      </div>
+      {tareas.length ? 'Las tareas de hoy que no se pudieron pasan para mañana.' : null}
+    </> : 'Ya puedes cerrar tu día.';
+    no = <><I n="tick" /> Regresar a mi lista</>; yes = n ? 'Cerrar con esto pendiente' : 'Seguir';
+    if (!n) yesCls = 'btn fdbig';
   } else if (mode === 'sup') {
     step = 'Paso 2 de 2'; title = '¿Algún insumo se acabó o queda poco?'; msg = 'Así lo reponemos antes de que haga falta.';
     no = <><I n="moon" /> No, cerrar el día</>; yes = <><I n="package" /> Sí, avisar</>;

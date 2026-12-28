@@ -40,6 +40,16 @@ export function lecturasTexto(lec) {
   return out;
 }
 
+// Qué tan seguido marca lo que hace (supabase/recordatorios_mary.sql)
+export function cumpleTexto(c) {
+  const out = [];
+  if (c.esperaban) out.push(`Listas antes de que llegara el huésped: ${c.a_tiempo} de ${c.esperaban}.`);
+  if (c.rutinas) out.push(`Rutinas marcadas: ${c.rutinas_hechas} de ${c.rutinas}.`);
+  else out.push('Las rutinas se cuentan desde que se activó este reporte.');
+  if (c.olvida) out.push(`La que más queda sin marcar: “${c.olvida.texto}” (${c.olvida.veces === 1 ? '1 día' : c.olvida.veces + ' días'}).`);
+  return out;
+}
+
 const PRIMERO = '2026-12'; // Mary empezó a usar Flow
 const mover = (mes, n) => { const [a, m] = mes.split('-').map(Number); const d = new Date(a, m - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 
@@ -54,9 +64,10 @@ export function UsoMary({ movs }) {
     const delMes = (t, cols) => supabase.from(t).select(cols).eq('propiedad', PROP).gte('creado_en', desde).lt('creado_en', hasta).limit(1000);
     Promise.all([
       supabase.rpc('equipo_gestion', { p_mes: mes + '-01' }),
+      supabase.rpc('equipo_cumplimiento', { p_mes: mes + '-01' }),
       delMes('equipo_cotizaciones', 'paso, estado, reservada'),
       delMes('lecturas_documento', 'carga, por_rol, leido, costo_usd'),
-    ]).then(([g, c, l]) => { if (vivo) setD({ mes, falla: !!g.error, ges: g.data || [], cot: c.data || [], lec: l.data || [] }); }).catch(() => {});
+    ]).then(([g, k, c, l]) => { if (vivo) setD({ mes, falla: !!g.error, ges: g.data || [], cum: k.error ? null : k.data, cot: c.data || [], lec: l.data || [] }); }).catch(() => {});
     return () => { vivo = false; };
   }, [ult, mes]);
   if (!d || (d.falla && !d.cot.length && !d.lec.length)) return null; // sin el SQL, no aparece
@@ -91,6 +102,18 @@ export function UsoMary({ movs }) {
             </div>
           </div>
         ))}
+        {d.cum && d.cum.dias ? (
+          <div className="it">
+            <div className="tx">
+              <b>Lo que marcó Mary</b>
+              <div className="eq-cifras" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                {cifra(`${d.cum.cerrados} de ${d.cum.dias}`, 'días cerrados')}
+                {cifra(`${d.cum.marcadas} de ${d.cum.habs}`, 'habitaciones marcadas')}
+              </div>
+              {cumpleTexto(d.cum).map((t) => <div className="eq-usob" key={t}>{t}</div>)}
+            </div>
+          </div>
+        ) : null}
         {fila('calc', 'Cotizaciones de Mary', cotizacionesTexto(d.cot))}
         {fila('camera', 'Documentos leídos con Claude', lecturasTexto(d.lec))}
       </div>
