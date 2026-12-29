@@ -185,20 +185,24 @@ export function recordatorioMensaje(r) {
   if (r.momento === 'duenos') {
     return { target: 'dueno', title: r.empezo ? 'Mary no cerró el día' : 'Mary no empezó su día en Flow', body: `Sin marcar: ${falta}.` };
   }
+  // A Mary: firma el hostel, no una persona (Gian, 29 dic 2026)
+  const aMary = (body) => ({ target: 'equipo', title: 'Recordatorio ITZÉ', body: `Mary, ${body}` });
+  const nums = (l) => { const n = l.map((h) => String(h).replace(/^P/i, '')); return n.length ? `${n.length > 1 ? 'las habitaciones' : 'la habitación'} ${yJoin(n)}` : ''; };
   if (r.momento === 'cierre') {
-    return falta
-      ? { target: 'equipo', title: 'Antes de irte 🌙', body: `Marca lo que ya hiciste y cierra tu día. Falta: ${falta}.` }
-      : { target: 'equipo', title: 'Ya tienes todo listo 💛', body: 'Solo falta cerrar tu día.' };
+    const tienes = yJoin([nums(r.habs || []), cant(Number(r.rutinas), 'rutina', 'rutinas'), cant(Number(r.tareas), 'tarea', 'tareas')].filter(Boolean));
+    return aMary(tienes
+      ? `tienes sin marcar ${tienes}. Si ya lo hiciste, márcalo en Flow y cierra tu día antes de irte 🌙`
+      : 'ya tienes todo listo 💛 Solo falta cerrar tu día.');
   }
   if (r.momento === 'listas' && esperan.length) {
-    return { target: 'equipo', title: 'Hoy llega gente 🛏️', body: esperan.length > 1
-      ? `¿Ya están ${yJoin(esperan)}? Marca como listas las que ya quedaron, así podemos recibirlos.`
-      : `¿Ya está ${esperan[0]}? Si ya quedó, márcala como lista, así podemos recibirlos.` };
+    return aMary(esperan.length > 1
+      ? `hoy llega gente a ${nums(r.esperan)}. Si ya quedaron, márcalas como listas en Flow 🛏️`
+      : `hoy llega gente a ${nums(r.esperan)}. Si ya quedó, márcala como lista en Flow 🛏️`);
   }
   if (r.momento === 'salidas' && salidas.length) {
-    return { target: 'equipo', title: '¿Ya salieron?', body: `${yJoin(salidas)}: si ya se fueron, márcalo en Flow :)` };
+    return aMary(`¿ya salieron de ${nums(r.salidas)}? Si ya se fueron, márcalo en Flow :)`);
   }
-  return { target: 'equipo', title: 'Hoy todavía no has marcado nada', body: 'Toca lo que ya hiciste, así todos sabemos cómo va el día :)' };
+  return aMary('hoy todavía no has marcado nada. Toca en Flow lo que ya hiciste, así todos sabemos cómo va el día :)');
 }
 
 // { table, type, record, old_record, hab } → { target: 'dueno' | 'equipo', title, body } o null
