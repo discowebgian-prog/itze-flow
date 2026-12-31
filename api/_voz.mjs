@@ -26,7 +26,9 @@ var ROOMS = [
   // 3 matrimoniales (desde dic 2026)
   { id: "P4", name: "P4", maxGuests: 3 },
   { id: "P5", name: "P5", maxGuests: 5 },
-  { id: "P6", name: "P6", maxGuests: 2 }
+  { id: "P6", name: "P6", maxGuests: 2 },
+  // `desde`: primera noche a la venta. Antes de esa noche no cuenta en ocupación, RevPAR ni % del potencial (ver cierres.ts)
+  { id: "P7", name: "P7", maxGuests: 3, desde: "2026-12-31" }
 ];
 var INIT_RES = [
   {
@@ -176,7 +178,9 @@ var ROOM_TYPES = [
   { id: "privada", label: "Habitaciones 1, 2 y 5", rooms: ["P1", "P2", "P5"], extra: true },
   { id: "hab3", label: "Habitaci\xF3n 3", rooms: ["P3"], extra: true, sameAs: "privada" },
   { id: "king", label: "Habitaci\xF3n 4", rooms: ["P4"], extra: true },
-  { id: "matrimonial", label: "Habitaci\xF3n 6", rooms: ["P6"], extra: false }
+  { id: "matrimonial", label: "Habitaci\xF3n 6", rooms: ["P6"], extra: false },
+  { id: "hab7", label: "Habitaci\xF3n 7", rooms: ["P7"], extra: true }
+  // desde el 31 dic 2026; precio entre la 6 y la 4 (Lun–Mié normal, igual que la 4)
 ];
 var roomTypeOf = (roomId) => ROOM_TYPES.find((t) => t.rooms.includes(roomId)) || null;
 var isFindeDow = (d) => d === 0 || d >= 4;

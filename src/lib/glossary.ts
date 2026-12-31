@@ -3,7 +3,7 @@
 
 // ── GLOSARIO DE INDICADORES (ventanita del "?" en Finanzas) ──────────────────
 // Textos para quien recién aprende estos números: qué es, cómo sale, un ejemplo
-// con números del hostel (6 habitaciones) y cómo usarlo para decidir.
+// con números del hostel (7 habitaciones) y cómo usarlo para decidir.
 // Tono: cálido, corto y claro (regla de la app).
 export const GLOSSARY = {
   ocupacion: {
@@ -12,7 +12,7 @@ export const GLOSSARY = {
     what: 'De todas las noches que podías vender (cada habitación, cada noche), cuántas se vendieron.',
     how: 'Noches vendidas ÷ noches disponibles. Las noches con la habitación cerrada no cuentan.',
     example:
-      'En 30 días, con 6 habitaciones, hay 180 noches para vender. Si vendiste 108, la ocupación es 60%.',
+      'En 30 días, con 7 habitaciones, hay 210 noches para vender. Si vendiste 126, la ocupación es 60%.',
     use: [
       'Sola no dice si te fue bien: 100% llena a precio regalado puede dejar menos plata que 70% a buen precio.',
       'Mirala junto con el ADR o, mejor, con el RevPAR, que junta las dos cosas.',
@@ -49,7 +49,7 @@ export const GLOSSARY = {
       'Cuánto te quedó de ganancia (ingresos menos gastos operativos) por cada habitación, cada noche, estuviera vendida o vacía. Es lo más parecido a "la plata que queda en el bolsillo".',
     how: '(Ingresos − gastos operativos) ÷ noches disponibles.',
     example:
-      'En 7 días ingresaron $21,000 y gastaste $6,300 en limpieza, insumos y servicios. Te quedan $14,700. Con 6 habitaciones × 7 noches = 42 noches disponibles: GOPPAR = $14,700 ÷ 42 = $350.',
+      'En 7 días ingresaron $21,000 y gastaste $6,300 en limpieza, insumos y servicios. Te quedan $14,700. Con 7 habitaciones × 7 noches = 49 noches disponibles: GOPPAR = $14,700 ÷ 49 = $300.',
     use: [
       'El RevPAR mira cuánto entra; el GOPPAR, cuánto queda.',
       'Si llenás con descuentos fuertes, el RevPAR puede subir pero la limpieza y la lavandería extra se comen la ganancia: el GOPPAR lo muestra.',
@@ -75,7 +75,7 @@ export const GLOSSARY = {
       'Cuánto te dejó cada habitación, cada noche, contando también las que quedaron vacías. Junta en un solo número el precio y la ocupación.',
     how: 'Ingresos ÷ noches disponibles. También es ocupación × ADR.',
     example:
-      'En 7 días hay 6 habitaciones × 7 noches = 42 noches disponibles. Si ingresaron $21,000, el RevPAR es $500: como si cada habitación te hubiera dejado $500 por noche. Es lo mismo que 50% de ocupación × $1,000 de ADR.',
+      'En 7 días hay 7 habitaciones × 7 noches = 49 noches disponibles. Si ingresaron $24,500, el RevPAR es $500: como si cada habitación te hubiera dejado $500 por noche. Es lo mismo que 50% de ocupación × $1,000 de ADR.',
     use: [
       'Es el mejor número para comparar meses o días de la semana, porque no lo engaña ni el precio solo ni la ocupación sola.',
       'Si bajás el precio y se llena más, el RevPAR te dice si valió la pena: si sube, sí.',
@@ -130,7 +130,7 @@ export const GLOSSARY = {
     title: 'Segmentación física',
     sub: 'Cómo rinde cada tipo de habitación',
     what:
-      'La ocupación (%) y el RevPAR ($) de cada grupo de habitaciones por separado: las Habitaciones 1, 2 y 5, la Habitación 3, la Habitación 4 y la Habitación 6.',
+      'La ocupación (%) y el RevPAR ($) de cada grupo de habitaciones por separado: las Habitaciones 1, 2 y 5, la Habitación 3, la Habitación 4, la Habitación 6 y la Habitación 7.',
     how: 'Igual que el RevPAR general, pero solo con las noches y los ingresos de ese tipo de habitación.',
     example:
       'Si la Habitación 6 tiene 80% de ocupación y las 1, 2 y 5 tienen 40%, la 6 se vende sola y las grandes necesitan ayuda.',

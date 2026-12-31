@@ -13,6 +13,7 @@ export const ROOM_TYPES = [
   { id: 'hab3', label: 'Habitación 3', rooms: ['P3'], extra: true, sameAs: 'privada' },
   { id: 'king', label: 'Habitación 4', rooms: ['P4'], extra: true },
   { id: 'matrimonial', label: 'Habitación 6', rooms: ['P6'], extra: false },
+  { id: 'hab7', label: 'Habitación 7', rooms: ['P7'], extra: true }, // desde el 31 dic 2026; precio entre la 6 y la 4 (Lun–Mié normal, igual que la 4)
 ];
 
 // La tarifa por noche es para 2 personas
@@ -276,7 +277,7 @@ export function quoteStay(checkIn, checkOut, typeId, guests = 1, periods = [], k
   };
 }
 
-// Cotiza una habitación (P1…P6) por su tipo
+// Cotiza una habitación (P1…P7) por su tipo
 export const quoteRoom = (roomId, checkIn, checkOut, guests, periods, kids = null) => {
   const t = roomTypeOf(roomId);
   return t ? quoteStay(checkIn, checkOut, t.id, guests, periods, kids) : null;

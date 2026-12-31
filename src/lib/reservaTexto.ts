@@ -25,7 +25,7 @@ Reglas (interpretá con criterio, como lo haría alguien del equipo):
 - Si hay idas y vueltas, quedate con lo último acordado.
 - Fechas en AAAA-MM-DD. "Viernes", "el 20", "este finde", "mañana" = la próxima vez que llega esa fecha desde hoy (nunca en el pasado, salvo que digan que ya llegaron). "Finde" = viernes a domingo. checkOut = día de salida ("2 noches" = checkIn + 2; "viernes a domingo" sale el domingo; "del 20 al 22" sale el 22). Si dan solo la entrada, una noche.
 - Si las fechas se pueden entender de dos formas que cambian la reserva, poné la más probable en checkIn/checkOut y las dos en dateOptions; si no, dateOptions vacío.
-- Habitación: "P2", "la 2", "hab 2", "dos" cuando se habla de habitación = P2; "la king" = P4; "la matrimonial", "la de una queen" o "la chica" = P6. Si piden varias, una entrada por habitación con cuántos van en cada una. Si no dicen habitación, rooms vacío (no elijas vos).
+- Habitación: "P2", "la 2", "hab 2", "dos" cuando se habla de habitación = P2; "la king" = P4; "la matrimonial", "la de una queen" o "la chica" = P6; "la nueva", "la queen con sofá cama" (una sola queen) = P7. Si piden varias, una entrada por habitación con cuántos van en cada una. Si no dicen habitación, rooms vacío (no elijas vos).
 - totalGuests = total de personas ("somos 3", "pareja" = 2, "con mi novia" = 2, "solo" = 1). null si no se sabe. Si dudan entre dos números ("3 o 4"), poné el último en totalGuests y los dos en guestOptions.
 - Nombres con mayúscula inicial y tildes. companions = nombres de acompañantes si aparecen.
 - Teléfono: solo dígitos, sin código de país; phonePrefix aparte ("+52") si se sabe. Número mexicano de 10 dígitos = +52.

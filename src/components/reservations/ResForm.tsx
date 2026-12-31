@@ -1464,7 +1464,7 @@ export function ResForm({
           {multiOn && (
             <div style={{ fontSize: 12, color: 'var(--mut)', margin: '-6px 0 8px' }}>Tocá todas las del grupo.</div>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
             {ROOMS.map((r) => {
               const on = multiOn ? selRooms.includes(r.id) : f.room === r.id;
               // Ocupada en estas fechas (se puede elegir igual: aparece el aviso de conflicto)
