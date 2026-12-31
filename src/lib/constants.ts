@@ -9,7 +9,7 @@ export const PROPS = [
     type: 'hostel',
     color: 'var(--c-E06C4F)',
     emoji: '🏨',
-    rooms: 6,
+    rooms: 7,
   },
 ];
 
@@ -20,6 +20,8 @@ export const ROOMS = [
   { id: 'P4', name: 'P4', maxGuests: 3 },
   { id: 'P5', name: 'P5', maxGuests: 5 },
   { id: 'P6', name: 'P6', maxGuests: 2 },
+  // `desde`: primera noche a la venta. Antes de esa noche no cuenta en ocupación, RevPAR ni % del potencial (ver cierres.ts)
+  { id: 'P7', name: 'P7', maxGuests: 3, desde: '2026-12-31' },
 ];
 
 // Cómo se describe cada habitación al huésped (mensaje de "Cotizar" por WhatsApp).
@@ -31,6 +33,7 @@ export const ROOM_DESC = {
   P4: 'cama king + cama individual',
   P5: 'dos camas queen + sofá cama',
   P6: 'cama queen',
+  P7: 'cama queen + sofá cama',
 };
 
 // Camas de cada habitación, para la sugerencia de Cotizar (¿comparten cama? ¿usan el sofá cama?):
@@ -44,6 +47,7 @@ export const ROOM_BEDS = {
   P4: { camas: 2, plazas: 3, sofa: 0 },
   P5: { camas: 2, plazas: 4, sofa: 1 },
   P6: { camas: 1, plazas: 2, sofa: 0 },
+  P7: { camas: 1, plazas: 2, sofa: 1 },
 };
 
 export const SOURCES = [

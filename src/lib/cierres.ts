@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { fmt, addDays, parseD } from './dates';
+import { ROOMS } from './constants';
 
 // ── HABITACIONES CERRADAS (supabase/habitaciones_cerradas.sql) ────────────────
 // La lista vive acá para que TODA la disponibilidad la tenga en cuenta sin pasarla por cada pantalla:
@@ -48,16 +49,23 @@ export const cierreComoConflicto = (c) => ({
 
 // Noches cerradas entre `from` y `to` (las dos incluidas): no se podían vender, así que no cuentan en la
 // ocupación ni en el RevPAR (decisión de Gian, 17 dic 2026). Si esa noche igual hubo una reserva, sí cuenta.
+// También las noches anteriores al estreno de una habitación (`desde` en ROOMS): van con `antes: true`.
 export function nochesCerradas(reservations, from, to) {
   const out = [];
+  const ocupada = (room, d) =>
+    reservations.some((r) => r.room === room && r.status !== 'cancelada' && r.deleted !== true && r.checkIn <= d && r.checkOut > d);
+  const estreno = (room) => ROOMS.find((r) => r.id === room)?.desde || '';
   lista.forEach((c) => {
-    let d = c.desde > from ? c.desde : from;
+    let d = [c.desde, from, estreno(c.habitacion)].sort().pop();
     while (d <= to && d < finDe(c)) {
-      const ocupada = reservations.some(
-        (r) => r.room === c.habitacion && r.status !== 'cancelada' && r.deleted !== true && r.checkIn <= d && r.checkOut > d
-      );
-      if (!ocupada) out.push({ date: d, room: c.habitacion });
+      if (!ocupada(c.habitacion, d)) out.push({ date: d, room: c.habitacion });
       d = fmt(addDays(parseD(d), 1));
+    }
+  });
+  ROOMS.forEach((r) => {
+    if (!r.desde) return;
+    for (let d = from; d <= to && d < r.desde; d = fmt(addDays(parseD(d), 1))) {
+      if (!ocupada(r.id, d)) out.push({ date: d, room: r.id, antes: true });
     }
   });
   return out;

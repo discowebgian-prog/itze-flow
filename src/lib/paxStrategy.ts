@@ -14,6 +14,7 @@ export const PAX_TYPES = [
   ['compartidas', 'Habitaciones 1, 2, 3 y 5', ['P1', 'P2', 'P3', 'P5']],
   ['king', 'Habitación 4', ['P4']],
   ['matrimonial', 'Habitación 6', ['P6']],
+  ['hab7', 'Habitación 7', ['P7']],
 ].map((t) => [...t, Math.max(...t[2].map((id) => ROOMS.find((r) => r.id === id)?.maxGuests || 0))]);
 const BIG = PAX_TYPES[0][2];
 const capOf = (room) => ROOMS.find((r) => r.id === room)?.maxGuests || 0;
@@ -91,7 +92,7 @@ export function paxStrategy(st, { prev = null, prevLabel = '', max = 3 } = {}) {
       out.push({
         icon: 'repeat',
         title: 'Cambió la temporada: menos grupos',
-        text: `Los grupos de 3 o más bajaron de ${a}% a ${b}% respecto de ${prevLabel}. Vienen más parejas y solos: es momento de promos para 2 y de vender primero las habitaciones 4 y 6.`,
+        text: `Los grupos de 3 o más bajaron de ${a}% a ${b}% respecto de ${prevLabel}. Vienen más parejas y solos: es momento de promos para 2 y de vender primero las habitaciones 4, 6 y 7.`,
       });
   }
 
@@ -138,7 +139,7 @@ export function paxStrategy(st, { prev = null, prevLabel = '', max = 3 } = {}) {
     out.push({
       icon: 'user',
       title: 'Muchos viajeros solos',
-      text: `El ${paxPct(global, 'solo')}% de las noches fueron de 1 persona. Una tarifa para 1 persona en la habitación 6 o la 4, o una promo de estadía larga entre semana (nómadas, trabajo), puede atraer más de este público.`,
+      text: `El ${paxPct(global, 'solo')}% de las noches fueron de 1 persona. Una tarifa para 1 persona en la habitación 6, la 7 o la 4, o una promo de estadía larga entre semana (nómadas, trabajo), puede atraer más de este público.`,
     });
 
   return out.slice(0, max);

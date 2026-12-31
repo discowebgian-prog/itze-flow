@@ -73,7 +73,7 @@ export function CierreForm({ cierre = null, inicio = null, allRes, who, onClose 
         {cierre ? (
           <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--ink)' }}>{cierre.habitacion}</div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
             {ROOMS.map((r) => {
               const on = rooms.includes(r.id);
               return (

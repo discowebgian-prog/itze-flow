@@ -232,7 +232,7 @@ export function FinancePage({ reservations, allRes, properties, user, restoreRes
       // ============================================================
       // 3) EL PROMPT MAESTRO
       // ============================================================
-      const prompt = `Actúa como Consultor Senior en Revenue Management (gestión de ingresos hoteleros) de "Itzé Hostel Boutique": 6 habitaciones privadas en Progreso, Yucatán (P6 una cama queen, P4 king, P1, P2, P3 y P5 privadas; la P3 tiene tarifa propia).
+      const prompt = `Actúa como Consultor Senior en Revenue Management (gestión de ingresos hoteleros) de "Itzé Hostel Boutique": 7 habitaciones privadas en Progreso, Yucatán (P6 una cama queen, P7 una cama queen + sofá cama (se estrenó el 31 dic 2026; antes eran 6), P4 king, P1, P2, P3 y P5 privadas; la P3 tiene tarifa propia).
 Tu objetivo es maximizar la ganancia operativa por habitación disponible (GOPPAR), no solo la ocupación, y llenar los días flojos (Lun-Mié) sin bajar el precio de Jue-Dom.
 Meta del dueño: acercar la ocupación a ${rmMetaOcupacion}%. En temporada baja hoy está por debajo de 30%.
 Fecha de hoy: ${rmHoy}. Si el mes analizado ya terminó, haz un análisis retrospectivo y proyecta el plan al mes siguiente.
@@ -265,7 +265,7 @@ DATOS DEL HOTEL (${m.label}). Ingresos, ocupación, ADR, RevPAR y GOPPAR conside
 - RevPAR (Lun-Mié): $${metrics.revparEntre} vs RevPAR (Jue-Dom): $${metrics.revparFinde}${metrics.pot ? `
 - % del potencial (ingreso de las habitaciones ÷ todas vendidas cada noche al precio del tarifario vigente): ${metrics.pot.pct}% ($${metrics.pot.earned} de $${metrics.pot.possible}) | Ocupación: ${metrics.pot.occ}% | Cobrado vs tarifario: ${metrics.pot.rate}% | Lun-Mié: ${metrics.pot.entre}% | Jue-Dom: ${metrics.pot.finde}%` : ''}${metrics.prevCmp ? `
 - Mes anterior (${metrics.prevCmp.label}): RevPAR Global $${metrics.prevCmp.revpar} | Lun-Mié $${metrics.prevCmp.entre} | Jue-Dom $${metrics.prevCmp.finde}` : ''}
-- Ocup. Habitaciones 1, 2 y 5 (privadas): ${metrics.oComp}% | Habitación 3: ${metrics.oH3}% | Habitación 4 (king): ${metrics.oKing}% | Habitación 6 (una queen): ${metrics.oMat}%${metrics.pax ? `
+- Ocup. Habitaciones 1, 2 y 5 (privadas): ${metrics.oComp}% | Habitación 3: ${metrics.oH3}% | Habitación 4 (king): ${metrics.oKing}% | Habitación 6 (una queen): ${metrics.oMat}%${metrics.oH7 === null ? '' : ` | Habitación 7 (queen + sofá cama): ${metrics.oH7}%`}${metrics.pax ? `
 - Personas promedio por habitación ocupada por noche: Lun-Mié ${metrics.pax.entre} (solos ${metrics.pax.entreMix}) | Jue-Dom ${metrics.pax.finde} (solos ${metrics.pax.findeMix}) | Global ${metrics.pax.global}` : ''}
 ${rmBloque("- Distribución de estadía", rmExtra.distribucionEstadia)}
 ${rmBloque("- Ocupación por día de la semana", rmExtra.ocupacionPorDiaSemana)}
@@ -314,7 +314,7 @@ DATOS QUE FALTAN: Los 3 datos más urgentes a cargar en el sistema para mejorar 
     setPaxAsking(m.key);
     try {
       const mix = (x) => `${paxAvg(x)} personas promedio · solos ${paxPct(x, 'solo')}%, parejas ${paxPct(x, 'pareja')}%, 3 o más ${paxPct(x, 'grupo')}% (${x.n} noches)`;
-      const prompt = `Sos consultor de revenue management de Itzé Hostel Boutique, en Progreso, Yucatán (playa, a 30 min de Mérida). Tiene 6 habitaciones privadas: las 1, 2 y 5 para hasta 5 personas (dos camas queen + sofá cama), la 3 para 6 (tres camas matrimoniales), la 4 para 3 (king + cama individual) y la 6 para 2 (una cama queen); la 3 tiene tarifa propia y las 1, 2 y 5 comparten otra. La tarifa incluye 2 personas y cada persona extra paga $200 por noche (los menores de 0 a 6 años no pagan y, con 2 o más adicionales de 7 años o más, uno va sin cargo; máximo 2 sin cargo por habitación). Fin de semana = noches de jueves a domingo. Contexto del lugar: estadías cortas (no se piden mínimos de noches, no lo sugieras); ya hay tarifas diferenciadas Lun–Mié y Jue–Dom y la de Lun–Mié ya funciona como promo de pareja; ubicar a las parejas en las habitaciones chicas cuando están libres ya se hace. No sugieras lo obvio: buscá ideas que no estén ya en marcha.
+      const prompt = `Sos consultor de revenue management de Itzé Hostel Boutique, en Progreso, Yucatán (playa, a 30 min de Mérida). Tiene 7 habitaciones privadas: las 1, 2 y 5 para hasta 5 personas (dos camas queen + sofá cama), la 3 para 6 (tres camas matrimoniales), la 4 para 3 (king + cama individual), la 6 para 2 (una cama queen) y la 7 para 3 (una cama queen + sofá cama; se estrenó el 31 dic 2026); la 3 y la 7 tienen tarifa propia y las 1, 2 y 5 comparten otra. La tarifa incluye 2 personas y cada persona extra paga $200 por noche (los menores de 0 a 6 años no pagan y, con 2 o más adicionales de 7 años o más, uno va sin cargo; máximo 2 sin cargo por habitación). Fin de semana = noches de jueves a domingo. Contexto del lugar: estadías cortas (no se piden mínimos de noches, no lo sugieras); ya hay tarifas diferenciadas Lun–Mié y Jue–Dom y la de Lun–Mié ya funciona como promo de pareja; ubicar a las parejas en las habitaciones chicas cuando están libres ya se hace. No sugieras lo obvio: buscá ideas que no estén ya en marcha.
 
 QUIÉNES VINIERON EN ${m.label.toUpperCase()} (noches ocupadas hasta hoy):
 - Lun-Mié: ${mix(st.entre)}
@@ -375,7 +375,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
       pmTotals: { efectivo: 0, transferencia: 0, debito: 0, credito: 0, vcc: 0, booking: 0, otro: 0 },
       srcTotals: { Booking: 0, 'Directo-Puerta': 0, 'Directo-Celular': 0, Redes: 0 },
       dow: { entre: { revenue: 0, nights: 0 }, finde: { revenue: 0, nights: 0 } },
-      rooms: { matrimonial: { revenue: 0, nights: 0 }, king: { revenue: 0, nights: 0 }, compartidas: { revenue: 0, nights: 0 }, hab3: { revenue: 0, nights: 0 } },
+      rooms: { matrimonial: { revenue: 0, nights: 0 }, king: { revenue: 0, nights: 0 }, compartidas: { revenue: 0, nights: 0 }, hab3: { revenue: 0, nights: 0 }, hab7: { revenue: 0, nights: 0 } },
       gastos: 0
     };
   };
@@ -443,6 +443,9 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
         } else if (r.room === 'P3') {
            acc[nightMonthKey].rooms.hab3.revenue += avgDailyRate;
            acc[nightMonthKey].rooms.hab3.nights += noche;
+        } else if (r.room === 'P7') {
+           acc[nightMonthKey].rooms.hab7.revenue += avgDailyRate;
+           acc[nightMonthKey].rooms.hab7.nights += noche;
         } else if (['P1', 'P2', 'P5'].includes(r.room)) {
            acc[nightMonthKey].rooms.compartidas.revenue += avgDailyRate;
            acc[nightMonthKey].rooms.compartidas.nights += noche;
@@ -474,15 +477,17 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
 
   // Noches cerradas del mes entre los días `a` y `b` (incluidos): no se podían vender, se descuentan de las disponibles
   const cerradasDe = (key, a, b) => {
-    const s = { all: 0, entre: 0, finde: 0, mat: 0, king: 0, comp: 0, h3: 0, set: new Set() };
+    const s = { all: 0, entre: 0, finde: 0, mat: 0, king: 0, comp: 0, h3: 0, h7: 0, antes: 0, set: new Set() };
     if (b < a) return s;
     const dd = (n) => `${key}-${String(n).padStart(2, '0')}`;
     nochesCerradas(reservations, dd(a), dd(b)).forEach((x) => {
       s.all++;
+      if (x.antes) s.antes++; // todavía no se había estrenado: se descuenta igual, pero no es una habitación cerrada
       if (isFindeDow(parseD(x.date).getDay())) s.finde++; else s.entre++;
       if (x.room === 'P6') s.mat++;
       else if (x.room === 'P4') s.king++;
       else if (x.room === 'P3') s.h3++;
+      else if (x.room === 'P7') s.h7++;
       else if (['P1', 'P2', 'P5'].includes(x.room)) s.comp++;
       s.set.add(`${x.date}|${x.room}`);
     });
@@ -496,7 +501,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
     for (let i = 1; i <= upToDay; i++) {
       if (isFindeDow(new Date(y, mo - 1, i).getDay())) dFinde++; else dEntre++;
     }
-    const s = { all: 0, entre: 0, finde: 0, mat: 0, king: 0, comp: 0, h3: 0 };
+    const s = { all: 0, entre: 0, finde: 0, mat: 0, king: 0, comp: 0, h3: 0, h7: 0 };
     (nightsByMonth[key] || []).forEach((n) => {
       if (n.day > upToDay) return;
       s.all += n.rev;
@@ -504,6 +509,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
       if (n.room === 'P6') s.mat += n.rev;
       else if (n.room === 'P4') s.king += n.rev;
       else if (n.room === 'P3') s.h3 += n.rev;
+      else if (n.room === 'P7') s.h7 += n.rev;
       else if (['P1', 'P2', 'P5'].includes(n.room)) s.comp += n.rev;
     });
     const div = (a, b) => (b > 0 ? Math.round(a / b) : 0);
@@ -517,6 +523,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
       king: div(s.king, upToDay - c.king),
       comp: div(s.comp, 3 * upToDay - c.comp),
       h3: div(s.h3, upToDay - c.h3),
+      h7: div(s.h7, upToDay - c.h7),
     };
   };
 
@@ -747,12 +754,13 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
           }
 
           // Segmentación Tipos de Habitación
-          const aMat = passedDays - cer.mat, aKing = passedDays - cer.king, aComp = 3 * passedDays - cer.comp, aH3 = passedDays - cer.h3;
-          const rMat = rp.mat, rKing = rp.king, rComp = rp.comp, rH3 = rp.h3;
+          const aMat = passedDays - cer.mat, aKing = passedDays - cer.king, aComp = 3 * passedDays - cer.comp, aH3 = passedDays - cer.h3, aH7 = passedDays - cer.h7;
+          const rMat = rp.mat, rKing = rp.king, rComp = rp.comp, rH3 = rp.h3, rH7 = rp.h7;
           const oMat = aMat > 0 ? Math.min(100, Math.round((m.rooms.matrimonial.nights / aMat)*100)) : 0;
           const oKing = aKing > 0 ? Math.min(100, Math.round((m.rooms.king.nights / aKing)*100)) : 0;
           const oComp = aComp > 0 ? Math.min(100, Math.round((m.rooms.compartidas.nights / aComp)*100)) : 0;
           const oH3 = aH3 > 0 ? Math.min(100, Math.round((m.rooms.hab3.nights / aH3)*100)) : 0;
+          const oH7 = aH7 > 0 ? Math.min(100, Math.round((m.rooms.hab7.nights / aH7)*100)) : null; // null: ese mes todavía no existía
 
           return (
             <div key={m.key} id={`month-${m.key}`} style={{ background: 'var(--card)', borderRadius: 'var(--r-card)', padding: '16px', boxShadow: isCurrent ? 'inset 0 0 0 2px var(--acc), var(--shadow)' : 'var(--shadow)', position: 'relative' }}>
@@ -788,7 +796,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
                 <div style={{ textAlign: 'center', background: 'var(--inset)', padding: '10px 6px', borderRadius: 'var(--r-item)' }}>
                   <div style={{ fontSize: 10, color: 'var(--mut)', fontWeight: 700, textTransform: 'uppercase', marginBottom: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{isCurrent ? 'Ocupación a hoy' : 'Ocupación'}<InfoTip k="ocupacion" /></div>
                   <div style={{ fontWeight: 'var(--w-title)', fontSize: 20, color: isFuture ? 'var(--mut)' : occPct >= 70 ? 'var(--c-10B981)' : occPct >= 40 ? 'var(--c-F59E0B)' : 'var(--red)' }}>{isFuture ? '—' : `${occPct}%`}</div>
-                  <div style={{ fontSize: 9, color: 'var(--mut)', marginTop: 2, fontWeight: 600 }}>{cer.all > 0 ? `Sin contar ${cer.all} ${cer.all === 1 ? 'noche cerrada' : 'noches cerradas'}` : 'Física'}</div>
+                  <div style={{ fontSize: 9, color: 'var(--mut)', marginTop: 2, fontWeight: 600 }}>{cer.all - cer.antes > 0 ? `Sin contar ${cer.all - cer.antes} ${cer.all - cer.antes === 1 ? 'noche cerrada' : 'noches cerradas'}` : 'Física'}</div>
                 </div>
                 <div title="Tarifa Promedio Diaria" style={{ textAlign: 'center', background: 'var(--inset)', padding: '10px 6px', borderRadius: 'var(--r-item)', cursor: 'help' }}>
                   <div style={{ fontSize: 10, color: 'var(--mut)', fontWeight: 700, textTransform: 'uppercase', marginBottom: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>ADR<InfoTip k="adr" /></div>
@@ -936,6 +944,12 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
                   <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>Habitación 6</span>
                   <div style={{ textAlign: 'right' }}><span style={{ color: oMat > 60 ? 'var(--c-10B981)' : 'var(--c-F59E0B)', fontWeight: 800, marginRight: 6 }}><CountUp value={oMat + '%'} /></span><span style={{ fontWeight: 700, color: 'var(--ink)' }}>{currency(rMat)}</span>{showCmp && <Delta cur={rMat} prev={prev.mat} style={{ display: 'inline-block', minWidth: 40, textAlign: 'right', marginLeft: 6 }} />}</div>
                 </div>
+                {oH7 !== null && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 4, alignItems: 'center' }}>
+                  <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>Habitación 7</span>
+                  <div style={{ textAlign: 'right' }}><span style={{ color: oH7 > 60 ? 'var(--c-10B981)' : 'var(--c-F59E0B)', fontWeight: 800, marginRight: 6 }}><CountUp value={oH7 + '%'} /></span><span style={{ fontWeight: 700, color: 'var(--ink)' }}>{currency(rH7)}</span>{showCmp && <Delta cur={rH7} prev={prev.h7} style={{ display: 'inline-block', minWidth: 40, textAlign: 'right', marginLeft: 6 }} />}</div>
+                </div>
+                )}
                 {showCmp && <CmpTitle label={cmpLabel} />}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 8, fontSize: 11.5, fontWeight: 700, color: 'var(--acc)' }}>
                   {ic('users', 13)}{paxOpen[m.key] ? 'Ocultar personas por habitación' : 'Ver personas por habitación'}
@@ -996,7 +1010,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
                         {mix('Lun – Mié', st.entre)}
                         {mix('Jue – Dom', st.finde)}
                         <div style={{ marginTop: 10 }}>
-                          {PAX_TYPES.map(([k, label, , cap]) => (
+                          {PAX_TYPES.filter(([k]) => k !== 'hab7' || oH7 !== null || st.types.hab7.n).map(([k, label, , cap]) => (
                             <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 3 }}>
                               <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{label}</span>
                               <span style={{ fontWeight: 700, color: 'var(--ink)' }}>
@@ -1182,7 +1196,7 @@ PARA LA PRÓXIMA SEMANA: 1 cosa para hacer ya.`;
                   </div>
                   {!aiInsights[m.key] ? (
                     <button
-                      onClick={() => analizarRevenue(m, { pot: pot && pot.pct !== null ? pot : null, trueRevenue: Math.round(m.trueRevenue), bookedRevenue: Math.round(m.bookedRevenue), bookedPct, projectedPct, projectedRevenue, gastos: m.gastos, occPct, adr, revpar, goppar, revparEntre, revparFinde, oMat, oKing, oComp, oH3, pax: (() => { const st = paxStats((nightsByMonth[m.key] || []).filter((x) => x.noche)); if (!st.global.n) return null; const mx = (x) => `${paxPct(x, 'solo')}%, parejas ${paxPct(x, 'pareja')}%, 3 o más ${paxPct(x, 'grupo')}%`; return { entre: paxAvg(st.entre), finde: paxAvg(st.finde), global: paxAvg(st.global), entreMix: mx(st.entre), findeMix: mx(st.finde) }; })(), prevCmp: showCmp ? { label: cmpLabel, revpar: prev.revpar, entre: prev.entre, finde: prev.finde } : null })}
+                      onClick={() => analizarRevenue(m, { pot: pot && pot.pct !== null ? pot : null, trueRevenue: Math.round(m.trueRevenue), bookedRevenue: Math.round(m.bookedRevenue), bookedPct, projectedPct, projectedRevenue, gastos: m.gastos, occPct, adr, revpar, goppar, revparEntre, revparFinde, oMat, oKing, oComp, oH3, oH7, pax: (() => { const st = paxStats((nightsByMonth[m.key] || []).filter((x) => x.noche)); if (!st.global.n) return null; const mx = (x) => `${paxPct(x, 'solo')}%, parejas ${paxPct(x, 'pareja')}%, 3 o más ${paxPct(x, 'grupo')}%`; return { entre: paxAvg(st.entre), finde: paxAvg(st.finde), global: paxAvg(st.global), entreMix: mx(st.entre), findeMix: mx(st.finde) }; })(), prevCmp: showCmp ? { label: cmpLabel, revpar: prev.revpar, entre: prev.entre, finde: prev.finde } : null })}
                       disabled={analyzingMonth === m.key}
                       style={{
                         background: 'var(--c-EEF2FF)', border: 'none', color: 'var(--c-4F46E5)', padding: '7px 14px', borderRadius: 20, fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: analyzingMonth === m.key ? 'wait' : 'pointer', opacity: analyzingMonth === m.key ? 0.7 : 1

@@ -113,7 +113,7 @@ async function buscarEventos(apiKey, conocidos, tema, limite, ctx = {}) {
   const mas = (m) => { const d = new Date(hoy + 'T12:00:00'); d.setMonth(d.getMonth() + m); return d.toISOString().slice(0, 10); };
   const hasta6 = mas(6), hasta12 = mas(12);
   const lista = (conocidos || []).map((e) => `- ${e.nombre} (${e.fecha_desde}${e.fecha_hasta ? ' a ' + e.fecha_hasta : ''})`).join('\n');
-  const prompt = `Hoy es ${hoy}. Sos el radar de eventos de Itzé Hostel Boutique, un hostel boutique de 6 habitaciones privadas en Progreso, Yucatán, México (puerto y playa a 30 minutos de Mérida). Su público: parejas, familias, grupos de amigos, viajeros de Mérida y del resto de México, extranjeros y gente que viene por trabajo.
+  const prompt = `Hoy es ${hoy}. Sos el radar de eventos de Itzé Hostel Boutique, un hostel boutique de 7 habitaciones privadas en Progreso, Yucatán, México (puerto y playa a 30 minutos de Mérida). Su público: parejas, familias, grupos de amigos, viajeros de Mérida y del resto de México, extranjeros y gente que viene por trabajo.
 
 TAREA: buscá en internet eventos de los PRÓXIMOS 12 MESES (hasta ${hasta12}) que puedan traer huéspedes a Progreso y la costa (Progreso, Chicxulub, Chelem, Telchac, Sisal) o a Mérida si mueven gente que también duerme en la costa.
 En esta búsqueda, enfocate SOLO en: ${tema.texto}.${fuentes.length ? `\nPÁGINAS QUE CONOCEN LOS DUEÑOS (leelas con web_fetch, son las que más les sirven):\n${fuentes.map((f) => `- ${f.url}${f.nombre ? ' (' + f.nombre + ')' : ''}`).join('\n')}` : ''}

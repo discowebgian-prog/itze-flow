@@ -744,7 +744,7 @@ export function ResDrawer({
                   {!inGroup && ' Se arma un grupo con esta reserva.'} El contacto de la nueva habitación se carga al llegar.
                 </div>
                 <label style={lbl}>Habitación</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: 10 }}>
                   {ROOMS.map((r) => {
                     const taken = mine.has(r.id);
                     const choques = taken ? [] : findConflicts(allRes, 'hostel', r.id, res.checkIn, res.checkOut, null);
