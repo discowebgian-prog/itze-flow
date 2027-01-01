@@ -6,7 +6,7 @@ import { PEOPLE } from '../../lib/device';
 
 // "¿Quién usa este dispositivo?" — aparece la primera vez en cada aparato.
 // Dos toques: Gian o Marce. "Otra persona" deja escribir un nombre.
-export function WhoAmI({ current, onPick, onClose }) {
+export function WhoAmI({ current, onPick, onClose, onLogout }) {
   const [other, setOther] = useState(current && !PEOPLE.includes(current) ? current : '');
   const [writing, setWriting] = useState(!!other);
   const btn = (active) => ({
@@ -86,6 +86,15 @@ export function WhoAmI({ current, onPick, onClose }) {
             style={{ background: 'none', border: 'none', color: 'var(--c-6B7280)', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}
           >
             Otra persona
+          </button>
+        )}
+        {onLogout && (
+          <button
+            className="tap"
+            onClick={onLogout}
+            style={{ display: 'block', width: '100%', marginTop: 16, padding: '13px 0 4px', background: 'none', border: 'none', borderTop: '.5px solid var(--line)', color: 'var(--red)', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
+          >
+            Cerrar sesión en este celular
           </button>
         )}
       </PopCard>
