@@ -4,7 +4,7 @@
 // Mira /version.json al volver a la app y cada 10 minutos. Si hay una nueva, recarga:
 //   · al volver a la app, o · si quedó a la vista sin que nadie la toque por 2 minutos.
 // Nunca con una ventana abierta (reserva, Cotizar, cerrar el día…) ni con algo escrito a medias: espera.
-// Los dueños no vuelven a poner la clave por esta recarga, y todos siguen en la misma pestaña.
+// Nadie vuelve a poner la clave por esta recarga, y todos siguen en la misma pestaña.
 const MIA = typeof __FLOW_VERSION__ === 'string' ? __FLOW_VERSION__ : '';
 const RETOMA = 'itze-flow-retoma'; // pase de una sola vez para seguir adentro después de recargar
 const INTENTO = 'itze-flow-version-intento'; // no recargar dos veces por la misma versión
@@ -13,7 +13,7 @@ const QUIETA = 2 * 60e3;
 let estado = null; // { tab } de quien está adentro; null = en el login
 export const anotarEstado = (e) => { estado = e; };
 
-// Se lee una sola vez, al abrir. Vale un minuto: abrir Flow más tarde pide la clave como siempre.
+// Se lee una sola vez, al abrir. Vale un minuto: después, rige la sesión abierta de cada aparato (lib/roles.ts).
 export const retoma = (() => {
   try {
     const r = JSON.parse(sessionStorage.getItem(RETOMA) || 'null');

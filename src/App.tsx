@@ -31,7 +31,7 @@ import { WhoAmI } from './components/ui/WhoAmI';
 import { getDeviceName, setDeviceName } from './lib/device';
 import { syncPush, sendPush } from './lib/push';
 import { anotarEstado, retoma } from './lib/actualizar';
-import { ROLES, esDueno, puede, haySesionEquipo, recordarEquipo, volverSesion } from './lib/roles';
+import { ROLES, esDueno, puede, haySesionAbierta, haySesionDueno, recordarSesion, volverSesion } from './lib/roles';
 import { autoGuardarLocal } from './lib/respaldos';
 import { EquipoHome } from './pages/EquipoHome';
 import { EquipoView } from './pages/equipo/EquipoView';
@@ -45,7 +45,8 @@ import { CierreForm } from './components/CierreForm';
 // ── APP ───────────────────────────────────────────────────────────────────────
 export default function AppMejorada() {
   const [user, setUser] = useState(null);
-  const [volviendo, setVolviendo] = useState(() => haySesionEquipo() || !!retoma); // recuperando la sesión (equipo, o recarga por versión nueva)
+  const [volviendo, setVolviendo] = useState(() => haySesionAbierta() || !!retoma); // recuperando la sesión (queda abierta, o recarga por versión nueva)
+  const [sinRed, setSinRed] = useState(() => haySesionDueno() && !navigator.onLine); // dueños en el celular: hay sesión abierta pero falta conexión
   const [res, setRes] = useState(INIT_RES);
   // Decisiones de "misma persona / son distintas" sobre huéspedes (tabla huespedes_decisiones)
   const [guestDecisions, setGuestDecisions] = useState([]);
@@ -369,7 +370,7 @@ export default function AppMejorada() {
 
   // Cierra la sesión de este dispositivo; el resto del equipo sigue conectado.
   const handleLogout = async () => {
-    recordarEquipo(null);
+    recordarSesion(null);
     await supabase.auth.signOut({ scope: 'local' });
     setRes([]);
     setUser(null);
@@ -382,13 +383,20 @@ export default function AppMejorada() {
   );
 
   // El equipo (Mary) queda con la sesión abierta en su celular: antes, cada vez que el teléfono cerraba la app
-  // había que escribir la clave de nuevo, y un aviso la llevaba al login. Los dueños siguen entrando con clave.
+  // había que escribir la clave de nuevo, y un aviso la llevaba al login. Los dueños también, solo en el celular;
+  // si no hay conexión, esperan acá y entran solos al volver (sin volver a pedirles la clave).
   useEffect(() => {
     if (!volviendo) return;
-    let vivo = true;
-    volverSesion(supabase, !!retoma).then((u) => { if (vivo) { if (u) setUser(u); setVolviendo(false); } });
-    return () => { vivo = false; };
-  }, []);
+    let vivo = true, reintento;
+    const probar = () => volverSesion(supabase, !!retoma).then((u) => {
+      if (!vivo) return;
+      if (u === 'red' && haySesionDueno()) { setSinRed(true); reintento = setTimeout(probar, 4000); return; }
+      if (u && u !== 'red') { recordarSesion(u); setUser(u); }
+      setVolviendo(false);
+    });
+    probar();
+    return () => { vivo = false; clearTimeout(reintento); };
+  }, [volviendo]);
   // Para seguir adentro y en la misma pestaña si la app se actualiza sola
   anotarEstado(user ? { tab } : null);
   // 1. Verificación de Login
@@ -429,8 +437,18 @@ export default function AppMejorada() {
   // Movimientos de Mary con reservas (paso 9): solo dueños; lista para marcar "Visto" en Inicio y en Equipo
   const movs = useMovimientos(!!user && esDueno(user), tab === 'equipo');
 
-  if (!user && volviendo) return <div style={{ minHeight: '100vh', background: 'var(--bg)' }} />;
-  if (!user) return <Login onLogin={(u) => { recordarEquipo(u); setUser(u); }} />;
+  if (!user && volviendo) return (
+    <div style={{ minHeight: '100vh', background: 'var(--bg)', fontFamily: 'var(--font)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, textAlign: 'center' }}>
+      {sinRed && (
+        <>
+          <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--ink)' }}>Sin conexión</div>
+          <div style={{ fontSize: 14, color: 'var(--mut)', lineHeight: 1.4 }}>Apenas vuelva el internet, entrás solo.</div>
+          <button className="tap" onClick={() => setVolviendo(false)} style={{ background: 'none', border: 'none', padding: '12px 16px', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, color: 'var(--acc)', cursor: 'pointer' }}>Entrar con clave</button>
+        </>
+      )}
+    </div>
+  );
+  if (!user) return <Login onLogin={(u) => { recordarSesion(u); setUser(u); }} />;
   // Equipo (y staff, sin uso todavía): no ve nada del resto de Flow.
   // Con el permiso "limpieza" (Mary) ve su sección Equipo, igual que hoy en Itzé Limpieza (paso 5).
   if (!esDueno(user)) return puede(user, 'limpieza')
@@ -1913,7 +1931,8 @@ export default function AppMejorada() {
       )}</AnimatePresence>
       {/* ¿Quién usa este dispositivo? (la primera vez, o al tocar el nombre) */}
       <AnimatePresence>{(whoOpen || !deviceName) && (
-        <WhoAmI key="who" current={deviceName} onPick={pickWho} onClose={deviceName ? () => setWhoOpen(false) : null} />
+        <WhoAmI key="who" current={deviceName} onPick={pickWho} onClose={deviceName ? () => setWhoOpen(false) : null}
+          onLogout={isMobile ? () => { setWhoOpen(false); handleLogout(); } : null} />
       )}</AnimatePresence>
       {/* CARTELITO: aparece abajo y se va solo (src/components/ui/Toast.tsx) */}
       <Toast isMobile={isMobile} />
