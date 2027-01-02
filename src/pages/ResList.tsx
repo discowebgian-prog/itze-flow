@@ -5,6 +5,8 @@ import { Badge } from '../components/ui/Badge';
 import { Icon } from '../components/ui/Icon';
 import { TODAY, fmt, fmtD, addDays, parseD, currency, MONTHS, DAYS } from '../lib/dates';
 import { waLink } from '../lib/guests';
+import { vieneDe, vaA } from '../lib/estadia';
+import { roomNum } from '../lib/availability';
 import { LateBadge } from '../components/ui/LateBadge';
 import { GroupBadge } from '../components/ui/GroupBadge';
 import { QuoteButton } from '../components/Quoter';
@@ -112,6 +114,9 @@ export function ResList({ reservations, properties, onView, onAdd, onQuote }) {
                 Sale mañana
               </span>
             )}
+            {[[selectedDate === r.checkIn && vieneDe(reservations, r), 'Viene de la'], [selectedDate === r.checkOut && vaA(reservations, r), 'Se cambia a la']].map(([x, txt]) => x && (
+              <span key={txt} style={{ background: 'var(--c-F5F3FF)', color: 'var(--c-6D28D9)', padding: '1px 7px', borderRadius: 7, fontSize: 11, fontWeight: 800, lineHeight: 1.3, whiteSpace: 'nowrap' }}>{txt} {roomNum(x.room)}</span>
+            ))}
             {r.salidaAntes && (
               <span style={{ background: 'var(--c-FEF3C7)', color: 'var(--c-92400E)', padding: '1px 7px', borderRadius: 7, fontSize: 11, fontWeight: 800, lineHeight: 1.3, whiteSpace: 'nowrap' }}>Se fue antes</span>
             )}

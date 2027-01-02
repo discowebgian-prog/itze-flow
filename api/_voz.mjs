@@ -132,7 +132,13 @@ function progress(pending, done, did1, didN, will1, willN, hoy1, hoyN, allDone) 
 function daySummary(reservations, now = nowMerida()) {
   const today = fmt(now);
   const tomorrow = fmt(addDays(parseD(today), 1));
-  const all = reservations.filter(live);
+  const vivas = reservations.filter(live);
+  const deQuien = (b) => b.estadiaId && vivas.find((a) => a !== b && a.estadiaId === b.estadiaId && a.checkOut === b.checkIn);
+  const esCambio = (r, d) => !!r.estadiaId && (r.checkIn === d && !!deQuien(r) || r.checkOut === d && vivas.some((b) => b !== r && b.estadiaId === r.estadiaId && b.checkIn === r.checkOut));
+  const num = (r) => String(r.room).replace(/^P/i, "");
+  const mudas = (d) => vivas.filter((b) => b.checkIn === d && deQuien(b)).map((b) => ({ a: deQuien(b), b }));
+  const all = vivas.filter((r) => !esCambio(r, today));
+  const cambiosHoy = mudas(today);
   const arrivals = all.filter((r) => r.checkIn === today && r.status === "por_llegar");
   const departures = all.filter((r) => r.checkOut === today && r.status === "hospedado");
   const doneIn = all.filter((r) => r.checkIn === today && r.status === "hospedado").length;
@@ -161,14 +167,22 @@ function daySummary(reservations, now = nowMerida()) {
     else if (conSaldo.length > 1) lines.push(`${conSaldo.length} de las que llegan tienen saldo por cobrar.`);
   } else if (doneIn || doneOut) {
     lines.push("Los movimientos de hoy ya est\xE1n hechos \u2713");
-  } else if (!night) {
+  } else if (!night && !cambiosHoy.length) {
     lines.push("D\xEDa tranquilo: nadie entra ni sale hoy.");
   }
+  cambiosHoy.forEach(({ a, b }) => {
+    if (b.status === "hospedado") {
+      if (!night) lines.push(`${whoOf(b) || "El hu\xE9sped"} ya se cambi\xF3 a la ${num(b)} \u2713`);
+    } else if (a.status === "finalizada") lines.push(`${whoOf(b) || "El hu\xE9sped"} ya dej\xF3 la ${num(a)} y espera la ${num(b)}.`);
+    else lines.push(`${whoOf(b) || "El hu\xE9sped"} ${night ? "ten\xEDa que cambiarse" : "se cambia"} de la ${num(a)} a la ${num(b)}.`);
+  });
   if (night) {
-    const mIn = all.filter((r) => r.checkIn === tomorrow && r.status === "por_llegar");
-    const mOut = all.filter((r) => r.checkOut === tomorrow && r.status !== "finalizada");
+    const mudaM = mudas(tomorrow);
+    const mIn = vivas.filter((r) => r.checkIn === tomorrow && r.status === "por_llegar" && !esCambio(r, tomorrow));
+    const mOut = vivas.filter((r) => r.checkOut === tomorrow && r.status !== "finalizada" && !esCambio(r, tomorrow));
     const man = [moves(mIn, "llega", "llegan"), moves(mOut, "se va", "se van")].filter(Boolean);
-    lines.push(man.length ? `Ma\xF1ana ${man.join(" y ")}.` : "Ma\xF1ana no hay entradas ni salidas.");
+    if (man.length || !mudaM.length) lines.push(man.length ? `Ma\xF1ana ${man.join(" y ")}.` : "Ma\xF1ana no hay entradas ni salidas.");
+    mudaM.forEach(({ a, b }) => lines.push(`Ma\xF1ana ${whoOf(b) || "el hu\xE9sped"} se cambia de la ${num(a)} a la ${num(b)}.`));
   }
   return lines;
 }

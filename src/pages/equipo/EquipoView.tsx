@@ -11,8 +11,7 @@ import { notify, notifyError, nowMerida } from '../../lib/voice';
 import {
   PROP, SALIDA, hoyStr, mananaStr, prevOf, hhmm, ampm, money, RST, roomsOfDay, linOn, ordenarHoy, stayDay, priceToday,
   ALLZ, ALLH, ZONE_ROOMS, COMMON, PRIV, SECTORES, sectorOf, DOWS, progLabel, loadEquipo, shrink, WA,
-  faltaLimpiar, quedoPorLibre, vuelveEl, extrasDe,
-} from '../../lib/equipo';
+  faltaLimpiar, quedoPorLibre, vuelveEl, extrasDe, roomNum } from '../../lib/equipo';
 import { ROOMS } from '../../lib/constants';
 import { cerradaEn } from '../../lib/cierres';
 import { oneDay } from '../../lib/availability';
@@ -383,7 +382,8 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     if (error) { notifyError(error, 'registrar la salida'); return false; }
     setDrawerId(null);
     vib(30);
-    notify('Salida registrada · ' + nombreDe([r]) + '. Hay que prepararla de nuevo.');
+    const mas = (data.allRes || []).some((x) => r.estadiaId && x.estadiaId === r.estadiaId && x.checkIn >= r.checkOut && x.status === 'por_llegar');
+    notify('Salida registrada · ' + nombreDe([r]) + '. Hay que prepararla de nuevo.' + (mas ? ' Tenía más noches en otra habitación: avísale a Gian o a Marce para liberarlas.' : ''), mas ? 'info' : 'ok');
     refresh();
     return true;
   }
@@ -447,9 +447,35 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     return true;
   }
 
+  // ── cambio de habitación ────────────────────────────────────────────────────
+  // que: 'dejo' (sale de la vieja y espera) · 'entro' (ya está en la nueva) · 'directo' (las dos cosas)
+  async function mudar(que, { deId, aId, deRoom, aRoom, nombre }) {
+    const quien = String(nombre || 'El huésped').split(' ')[0], nd = String(deRoom).replace(/^P/i, ''), na = String(aRoom).replace(/^P/i, '');
+    const pasos = [...(que !== 'entro' ? [[deId, 'equipo_checkout', 'finalizada']] : []), ...(que !== 'dejo' ? [[aId, 'equipo_checkin', 'hospedado']] : [])];
+    for (const [id, fn, estado] of pasos) {
+      const { error } = isDueno
+        ? await supabase.from('reservas').update({ estado, modificado_por: myName }).eq('id', id)
+        : await supabase.rpc(fn, { p_id: String(id) });
+      if (error) { notifyError(error, 'guardar el cambio de habitación'); refresh(); return false; }
+    }
+    if (isDueno && que !== 'entro') {
+      const { error } = await supabase.from('equipo_habitaciones').upsert({ propiedad: PROP, fecha: t, habitacion: deRoom, salieron_en: new Date().toISOString(), salieron_por_nombre: myName });
+      if (error) notifyError(error, 'marcar que dejaron la ' + nd);
+    }
+    vib(30);
+    notify(que === 'dejo' ? `${quien} dejó la ${nd} · espera la ${na}` : `${quien} ya está en la ${na}`);
+    refresh();
+    return true;
+  }
+
   // ── habitaciones del día ────────────────────────────────────────────────────
   async function markRoom(r, field) {
     const key = field === 'lista' ? 'ready_at' : 'out_at';
+    // Se cambia a otra habitación: al dejar esta queda esperando la otra (no es una salida)
+    if (field === 'salieron' && !r.out_at && r.va_a && r.sale_estado === 'hospedado' && (isDueno || canCheck)) {
+      const sig = reservas.find((x) => x.habitacion === r.va_a && x.fecha_ingreso === t && x.estadia_id);
+      if (sig) { await mudar('dejo', { deId: r.sale_id, aId: sig.id, deRoom: r.room, aRoom: r.va_a, nombre: r.guest }); return; }
+    }
     const sale = field === 'salieron' && !r.out_at && canCheck && r.sale_id ? resById(r.sale_id) : null;
     if (sale && sale.status === 'hospedado') {
       // "Ya salieron" también hace el check-out (la base marca que salieron)
@@ -677,7 +703,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     const ln = (icn, cls, lab, name, hr, hc = '', id = null) => {
       const go = canOpen && id && resById(id) ? () => setDrawerId(id) : null;
       return (
-        <div className={'rln ' + cls + (go ? ' eq-tap' : '')} onClick={go || undefined}><I n={icn} /><span className="rlb">{lab}</span><span className="rnm">{name || ''}{go ? <I n="chev" /> : null}</span><span className={'rtm ' + hc}>{hr}</span></div>
+        <div className={'rln ' + cls + (go ? ' eq-tap' : '')} onClick={go || undefined}><I n={icn} />{lab ? <span className="rlb">{lab}</span> : null}<span className="rnm">{name || ''}{go ? <I n="chev" /> : null}</span><span className={'rtm ' + hc}>{hr}</span></div>
       );
     };
     const row = (r) => {
@@ -714,7 +740,12 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       const llego = llega && !est && llega.estado === 'hospedado';
       const abreLlegada = canCheck && llega && resById(llega.id) ? () => setDrawerId(llega.id)
         : isDueno && !own ? () => notify('A Mary este botón le abre la reserva para cobrar, cargar el documento y hacer el check-in.', 'info') : null;
-      const llegada = llega && llega.estado === 'por_llegar' && (ok || est) && abreLlegada
+      const pasaYa = r.viene_de && r.entra_estado === 'por_llegar' && ok && (isDueno || canCheck);
+      const llegada = pasaYa
+        ? (() => { const ir = () => mudar(r.espera ? 'entro' : 'directo', { deId: r.antes_id, aId: r.entra_id, deRoom: r.viene_de, aRoom: r.room, nombre: r.guest_in });
+            return <ConToque style={{ width: 'fit-content' }} onTap={ir}><button className="rbtn eq-llego" onClick={ir}><I n="rin" /> {r.espera ? 'Ya entró a la ' + r.num : 'Pasó directo a la ' + r.num}</button></ConToque>; })()
+        : r.viene_de ? (llego ? <div className="rbtn ok"><I n="tick" /> Ya está en la {r.num}</div> : null)
+        : llega && llega.estado === 'por_llegar' && (ok || est) && abreLlegada
         ? <button className="rbtn eq-llego" onClick={abreLlegada}><I n="rin" /> Hacer Check-in</button>
         : llego ? <div className="rbtn ok"><I n="tick" /> Check-in hecho</div> : null;
       return (
@@ -726,10 +757,11 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
         <div data-room={r.room} style={{ minHeight: ok && !asentada(r) ? altos.current[r.room] || 0 : 0 }} className={'it ' + (ok ? 'rok' : '') + (ok && !asentada(r) ? ' eq-recien' : '') + ' rs-' + r.status + ' ' + (lin ? 'rlin' : '')}>
           <div className="rnum"><small>Hab</small>{r.num}</div>
           <div className="tx">
-            <span className="rchip">{lin ? 'Cambio de sábanas y toallas' : s.l}</span>{own && dN ? <span className="rday">Día {dN}</span> : null}
+            <span className="rchip">{lin ? 'Cambio de sábanas y toallas' : (r.status === 'salida' && r.va_a) || (r.status === 'entrada' && r.viene_de) ? 'Cambio de habitación' : s.l}</span>{own && dN ? <span className="rday">Día {dN}</span> : null}
             <div className="rls">
-              {r.status === 'salida' || r.status === 'sale_entra' ? ln('rout', 'out', 'Sale', r.guest, dep, islate ? 'late' : '', r.sale_id) : null}
-              {r.status === 'entrada' || r.status === 'sale_entra' ? ln('rin', 'in', 'Entra', r.guest_in, arr, '', r.entra_id) : null}
+              {r.status === 'salida' || r.status === 'sale_entra' ? r.va_a ? ln('rout', 'out', '', (r.guest || 'El huésped').split(' ')[0] + ' se cambia a la ' + roomNum(r.va_a), dep, '', r.sale_id) : ln('rout', 'out', 'Sale', r.guest, dep, islate ? 'late' : '', r.sale_id) : null}
+              {r.status === 'entrada' || r.status === 'sale_entra' ? r.viene_de ? ln('rin', 'in', '', (r.guest_in || 'El huésped').split(' ')[0] + ' viene de la ' + roomNum(r.viene_de), arr, '', r.entra_id) : ln('rin', 'in', 'Entra', r.guest_in, arr, '', r.entra_id) : null}
+              {r.espera && !(ok && llego) ? <div className="eq-espera">{(r.guest_in || 'El huésped').split(' ')[0]} {ok ? 'ya puede pasar' : 'está esperando esta habitación'}</div> : null}
               {r.entra_id && personasDe(r.entra_id) ? <div className="rln in eq-pers"><I n="users" /><b>{personasDe(r.entra_id) === 1 ? '1 persona' : personasDe(r.entra_id) + ' personas'}</b></div> : null}
               {est ? ln('rstay', 'stay', 'Se queda', r.guest, lin ? 'Limpieza profunda' : 'Repaso', lin ? 'deep' : '', r.queda_id) : null}
             </div>
@@ -948,6 +980,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
             onCheckIn={canCheck ? hacerCheckIn : undefined} onCheckOut={canCheck ? hacerCheckOut : undefined}
             properties={PROPS} allRes={data.allRes || []} guestDecisions={[]} isMobile={isMobile} tarifas={tarifas}
             equipo={{ onCobrar: canCheck ? cobrar : null, onDocumento: canCheck ? (r) => { volverA.current = r.id; setDrawerId(null); setEditRes(r); } : null }} onNotaEquipo={canOpen ? notaEquipo : null}
+            onMudar={canCheck ? (que, c) => mudar(que, { deId: c.de.id, aId: c.a.id, deRoom: c.de.room, aRoom: c.a.room, nombre: c.a.guestName }) : null}
             onSalidaAntes={canCheck ? seVanAntes : null} avisoSaldo={drawerId && resById(drawerId) ? avisoDeuda([resById(drawerId)]) : ''} />
         )}</AnimatePresence>
         <AnimatePresence>{editRes && (

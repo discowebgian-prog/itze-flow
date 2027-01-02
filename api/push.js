@@ -108,6 +108,7 @@ const toRes = (r) => ({
   totalGuests: Number(r.cantidad_huespedes) || 1,
   lateCheckout: r.late_checkout_hora || '',
   grupoId: r.grupo_id || null,
+  estadiaId: r.estadia_id || null,
   grupoTitular: r.grupo_titular === true,
   grupoReservante: r.grupo_reservante || null,
 });
@@ -188,6 +189,14 @@ export function recordatorioMensaje(r) {
   // A Mary: firma el hostel, no una persona (Gian, 29 dic 2026)
   const aMary = (body) => ({ target: 'equipo', title: 'Recordatorio ITZÉ', body: `Mary, ${body}` });
   const nums = (l) => { const n = l.map((h) => String(h).replace(/^P/i, '')); return n.length ? `${n.length > 1 ? 'las habitaciones' : 'la habitación'} ${yJoin(n)}` : ''; };
+  // Cambio de habitación (supabase/estadia_dia_a_dia.sql): el día anterior y esa mañana
+  if (r.momento === 'cambios') {
+    const l = (r.cambios || []).map((c) => `${String(c.huesped || 'un huésped').split(' ')[0]} se cambia de la ${String(c.de).replace(/^P/i, '')} a la ${String(c.a).replace(/^P/i, '')}`);
+    if (!l.length) return null;
+    return aMary(r.cuando === 'manana'
+      ? `mañana ${yJoin(l)}.`
+      : `hoy ${yJoin(l)}. Cuando puedas, empieza por ${l.length > 1 ? 'esas habitaciones' : 'la ' + String(r.cambios[0].a).replace(/^P/i, '')}, así no ${l.length > 1 ? 'esperan' : 'espera'} tanto :)`);
+  }
   if (r.momento === 'cierre') {
     const tienes = yJoin([nums(r.habs || []), cant(Number(r.rutinas), 'rutina', 'rutinas'), cant(Number(r.tareas), 'tarea', 'tareas')].filter(Boolean));
     return aMary(tienes
@@ -272,6 +281,7 @@ export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
     if (r.tipo === 'cotizacion_sin_lugar') return { target: 'dueno', title: `${por} cotizó y no había lugar`, body: [r.nota, dias].filter(Boolean).join(' · ') };
     if (r.tipo === 'documento') return { target: 'dueno', title: `${por} está cargando un documento`, body: [r.habitacion, dias].filter(Boolean).join(' · ') || 'Claude está leyendo la foto' };
     if (r.tipo === 'cobro') return { target: 'dueno', title: `${por} cobró ${plata(r.monto)} en ${forma}`, body: quien };
+    if (r.tipo === 'checkin' && /^Viene de/.test(r.nota || '')) return { target: 'dueno', title: `${r.huesped || 'El huésped'} ya está en la ${String(r.habitacion || '').replace(/^P/i, '')}`, body: `Lo registró ${por} · ${r.nota.toLowerCase()}` };
     if (r.tipo === 'checkin') return { target: 'dueno', title: `${por} hizo el check-in`, body: quien };
     if (r.tipo === 'cancelacion') return { target: 'dueno', title: `${por} canceló una reserva`, body: quien };
     if (r.tipo === 'edicion') return { target: 'dueno', title: `${por} cambió una reserva`, body: quien };
@@ -290,6 +300,11 @@ export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
         else if (h.checkin) { const n = dn(h.checkin, r.fecha) + 1; lin = n >= 5 && n % 5 === 0 && !(h.checkout && dn(r.fecha, h.checkout) < 2); }
       }
       const quien = r.lista_por_nombre || 'Mary';
+      // Alguien que ya está en el hostel se cambia a esta habitación
+      if (entra && h.viene_de) {
+        const nom = String(h.guest_in || 'El huésped').split(' ')[0];
+        return { target: 'dueno', title: `La ${num} está lista ✓`, body: h.espera ? `${nom} la está esperando: ya puede pasar.` : `${nom} ya se puede cambiar desde la ${String(h.viene_de).replace(/^P/i, '')}.` };
+      }
       return {
         target: 'dueno',
         title: lin ? `Hab ${num}: cambio de sábanas listo ✓` : est ? `Hab ${num}: repaso listo ✓` : `Hab ${num} lista ✓`,
@@ -298,11 +313,11 @@ export function equipoMensaje({ table, type, record: r, old_record: o, hab }) {
       };
     }
     if (r.salieron_en && !o?.salieron_en) {
-      const quien = h.guest ? `Salió ${h.guest}` : 'Salieron los huéspedes';
-      if (r.salieron_por_rol === 'dueno') return { target: 'equipo', title: `Hab ${num}: ya salieron`, body: `${quien}. Ya puedes prepararla :)` };
+      const quien = h.va_a ? `${String(h.guest || 'El huésped').split(' ')[0]} se cambia a la ${String(h.va_a).replace(/^P/i, '')}` : h.guest ? `Salió ${h.guest}` : 'Salieron los huéspedes';
+      if (r.salieron_por_rol === 'dueno') return { target: 'equipo', title: h.va_a ? `Hab ${num}: ya la dejaron` : `Hab ${num}: ya salieron`, body: `${quien}. ${h.va_a ? 'Está esperando: prepara primero esa :)' : 'Ya puedes prepararla :)'}` };
       return {
-        target: 'dueno', title: `Hab ${num}: ya salieron`,
-        body: `${quien} a las ${horaMx(r.salieron_en)}.` + (h.status === 'sale_entra' ? ` ${r.salieron_por_nombre || 'Mary'} la prepara para ${h.guest_in || 'el que entra'}.` : ''),
+        target: 'dueno', title: h.va_a ? `Hab ${num}: ya la dejaron` : `Hab ${num}: ya salieron`,
+        body: (h.va_a ? `${quien}. La dejó a las ${horaMx(r.salieron_en)}.` : `${quien} a las ${horaMx(r.salieron_en)}.`) + (h.status === 'sale_entra' ? ` ${r.salieron_por_nombre || 'Mary'} la prepara para ${h.guest_in || 'el que entra'}.` : ''),
       };
     }
   }

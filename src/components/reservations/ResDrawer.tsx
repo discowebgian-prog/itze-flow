@@ -14,10 +14,12 @@ import { DocLink } from '../ui/DocLink';
 import { LATE_COLORS } from '../ui/LateBadge';
 import { LatePicker } from './LatePicker';
 import { lateHour, lateCostOf, findConflicts, calcStayTotal, isFreeStay } from '../../lib/reservations';
-import { freeStayText, noGratoQuien } from '../../lib/voice';
+import { freeStayText, noGratoQuien, nowMerida } from '../../lib/voice';
 import { groupOf, groupTitular, groupName, hasOwnContact, repartirCobro } from '../../lib/groups';
 import { GROUP_COLORS } from '../ui/GroupBadge';
-import { estadiaOf, tramoFechas, pagoEnOrden } from '../../lib/estadia';
+import { CambioBox } from './CambioBox';
+import { ExtenderBox } from './ExtenderBox';
+import { estadiaOf, tramoFechas, pagoEnOrden, cambiosDe } from '../../lib/estadia';
 import { quoteRoom, pricingMatches, bonusOf, sinCargoText } from '../../lib/rates';
 import { QuoteInfo } from './QuoteInfo';
 import { PedirFactura } from './PedirFactura';
@@ -157,6 +159,8 @@ export function ResDrawer({
   onUngroup,
   tarifas = [],
   equipo = null, // paso 9: panel abierto desde Equipo (Mary): { onCobrar([{ res, monto }], forma), onDocumento(res) }
+  onMudar = null, // (que, { de, a }) => Promise: el día del cambio de habitación ('dejo' | 'entro' | 'directo')
+  onExtender = null, // (res, propio, nuevos) => Promise<boolean>: se queda más noches (solo dueños)
   onSalidaAntes = null, // (res, { devuelto, perdona }) => Promise<boolean>: se van antes de su fecha
   salidaAcciones = null, // dueños, en la que se fue antes: { onDevolucion(res, monto), onDeshacer(res) }
   avisoSaldo = '', // Mary: si queda algo sin pagar
@@ -276,6 +280,14 @@ export function ResDrawer({
   const tramos = estadiaOf(allRes, res).map((m) => (m.id === res.id ? res : m)).filter((m) => m.status !== 'cancelada' || m.id === res.id);
   const enEstadia = !inGroup && tramos.length > 1;
   const tramosVivos = tramos.filter((m) => !m.sinMontos && m.status !== 'cancelada');
+  // Hoy o mañana se muda: reemplaza a los botones de check-in y check-out de esos dos tramos
+  const hoy = fmt(nowMerida());
+  const cambio = enEstadia && onMudar ? cambiosDe(tramos, hoy).find((c) => c.paso !== 'hecho') || null : null;
+  const mudaHoy = !!cambio && cambio.paso !== 'manana' && (cambio.de.id === res.id || cambio.a.id === res.id);
+  // Se queda más noches: solo en el último tramo de alguien alojado
+  const [extOpen, setExtOpen] = useState(false);
+  useEffect(() => setExtOpen(false), [res?.id]);
+  const puedeExtender = !!onExtender && res.status === 'hospedado' && !inGroup && res.propertyId === 'hostel' && !lateHour(res) && res.checkOut >= hoy && (!enEstadia || tramos[tramos.length - 1].id === res.id);
   const juntaEstadia = enEstadia && tramosVivos.length > 1 && res.status !== 'cancelada' && !res.sinMontos;
   const enGrupo = inGroup && vivas.length > 1 && res.status !== 'cancelada' && !res.sinMontos;
   const toCheckIn = members.filter((m) => m.status === 'por_llegar');
@@ -672,8 +684,12 @@ export function ResDrawer({
                   );
                 })}
               </div>
+              {cambio && <CambioBox key={'cam' + cambio.a.id} cambio={cambio} hoy={hoy} equipo={!!equipo} onMudar={onMudar} />}
             </div>
           )}
+          {puedeExtender && (extOpen
+            ? <ExtenderBox key={'ext' + res.id} res={res} allRes={allRes} tarifas={tarifas} onSave={onExtender} onClose={() => setExtOpen(false)} />
+            : <button type="button" className="tap" onClick={() => setExtOpen(true)} style={{ background: 'none', border: '1.5px dashed var(--c-93C5FD)', borderRadius: 20, padding: '8px 14px', marginBottom: 12, color: 'var(--acc)', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>{ic('plus', 14)}Se queda más noches</button>)}
           {inGroup && (
             <div
               data-group-band
@@ -1584,7 +1600,7 @@ export function ResDrawer({
         >
           {/* Acción principal (Check-in/out, más ancha) y Editar en la misma fila */}
           <div style={{ display: 'flex', gap: 8 }}>
-            {res.status === 'por_llegar' && onCheckIn && (
+            {res.status === 'por_llegar' && onCheckIn && !mudaHoy && (
               <button
                 onClick={() => onCheckIn(res)}
                 style={{ ...mainBtn, flex: 2, background: 'var(--c-10B981)', color: '#fff' }}
@@ -1592,7 +1608,7 @@ export function ResDrawer({
                 <Icon name="checkIn" size={18} /> Hacer Check-in
               </button>
             )}
-            {res.status === 'hospedado' && onCheckOut && (
+            {res.status === 'hospedado' && onCheckOut && !mudaHoy && (
               <button
                 onClick={() => onCheckOut(res)}
                 style={{ ...mainBtn, flex: 2, background: 'var(--c-F59E0B)', color: '#fff' }}
