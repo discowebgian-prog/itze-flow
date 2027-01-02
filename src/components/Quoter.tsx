@@ -23,7 +23,7 @@ import {
   oneDay,
 } from '../lib/availability';
 import { quoteMessageEn } from '../lib/guestMessages';
-import { huecosDe, tramosDe, rutaText, cambioHuesped } from '../lib/estadia';
+import { huecosDe, tramosDe, rutaText, tramoHuesped, cambioHuesped } from '../lib/estadia';
 
 // ── COTIZAR (sin crear reserva) ───────────────────────────────────────────────
 // Se arma paso a paso: fechas → personas → en qué habitación va cada uno → cotización
@@ -57,15 +57,15 @@ export const scrollToStep = (ref, block = 'start') =>
 export const HOSTEL_CAPACITY = ROOMS.reduce((s, r) => s + r.maxGuests, 0);
 
 // Texto para WhatsApp: termina en los precios (la charla sigue según venga)
-// items con nightsLabel (cambio de habitación): "• Habitación con … (3 personas), las noches del vie 27 y sáb 28 de nov: $X"
-export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo = null, cambio = null }) {
+// viajes: cada parte con cambio de habitación, con sus tramos en orden (un renglón por tramo, ver tramoHuesped)
+export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo = null, viajes = [] }) {
   const n = diffDays(checkIn, checkOut);
   // Sin saludo: es un insert en una charla que ya empezó
   const lines = [`Para ${personas(guests)}, ${entradaSalida(checkIn, checkOut)} (${noches(n)}):`];
   // Habitaciones iguales (mismas camas, personas y precio) van en una línea: "• 2 habitaciones con … c/u"
   const groups = [];
-  items.forEach((it) => {
-    const key = `${it.desc}|${it.guests}|${it.total}|${it.nightsLabel || ''}`;
+  items.filter((it) => !it.nightsLabel).forEach((it) => {
+    const key = `${it.desc}|${it.guests}|${it.total}`;
     const g = groups.find((x) => x.key === key);
     if (g) g.count++;
     else groups.push({ key, it, count: 1 });
@@ -73,13 +73,16 @@ export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo
   groups.forEach(({ it, count }) =>
     lines.push(
       count === 1
-        ? `• Habitación con ${it.desc} (${personas(it.guests)})${it.nightsLabel ? `, ${it.nightsLabel}` : ''}: ${msgMoney(it.total)}`
-        : `• ${count} habitaciones con ${it.desc} (${personas(it.guests)} c/u)${it.nightsLabel ? `, ${it.nightsLabel}` : ''}: ${msgMoney(it.total)} c/u`
+        ? `• Habitación con ${it.desc} (${personas(it.guests)}): ${msgMoney(it.total)}`
+        : `• ${count} habitaciones con ${it.desc} (${personas(it.guests)} c/u): ${msgMoney(it.total)} c/u`
     )
+  );
+  viajes.forEach((v) =>
+    v.forEach((it, i) => lines.push(`• ${tramoHuesped(v, i)}${!i && it.guests !== guests ? ` (${personas(it.guests)})` : ''}, ${msgMoney(it.total)}`))
   );
   const gratis = sinCargoText(sinCargo || {});
   if (gratis) lines.push(`Incluye ${gratis}.`);
-  if (cambio) lines.push(cambioHuesped(cambio));
+  if (viajes.length) lines.push(cambioHuesped(Math.max(...viajes.map((v) => v.length - 1)), guests));
   if (items.length > 1 || guests > 1) {
     lines.push(`Total: ${msgMoney(total)}${guests > 1 ? ` (${msgMoney(total / guests)} por persona)` : ''}`);
     lines.push(`Promedio por persona por noche: ${msgMoney(total / guests / n)}`);
@@ -262,7 +265,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   const items = planActive
     ? [
         ...plan.fixed.map((f, i) => mkItem(f.room, f.guests, checkIn, checkOut, '', kidsFixed[i])),
-        ...plan.segs.map((sg) => mkItem(sg.room, plan.moving, sg.from, sg.to, nightsText(sg.nights), kidsFixed[plan.fixed.length])),
+        ...plan.segs.map((sg, j) => ({ ...mkItem(sg.room, plan.moving, sg.from, sg.to, nightsText(sg.nights), kidsFixed[plan.fixed.length]), sigue: j > 0 })),
       ]
     : distRooms.flatMap((r, i) =>
         huecos[r.id]
@@ -424,7 +427,9 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
       noAlcanza = `${share ? 'Compartiendo cama' : 'Con cada uno en su cama'}${sofa === false ? ' y sin usar el sofá cama' : ''} no alcanzan las habitaciones libres.`;
     }
   }
-  const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total, sinCargo, cambio: mudanzas.length === 1 ? mudanzas[0].tramos : null }) : '';
+  // Los tramos de cada parte que se muda, para el mensaje
+  const viajes = items.filter((it) => it.nightsLabel).reduce((out, it) => (it.sigue ? out[out.length - 1].push(it) : out.push([it]), out), []);
+  const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total, sinCargo, viajes }) : '';
   const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
   const setRoomGuests = (id, g) => {

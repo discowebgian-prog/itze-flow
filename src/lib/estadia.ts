@@ -1,7 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { ROOMS } from './constants';
-import { nextDay, dayNum, mes, listY } from './availability';
+import { nextDay, dayNum, mes } from './availability';
 
 // ── ESTADÍA CON CAMBIO DE HABITACIÓN ──────────────────────────────────────────
 // Un mismo huésped que duerme unas noches en una habitación y otras en otra. Por dentro es una
@@ -28,11 +28,25 @@ export const tramoFechas = (a, b) => {
   return mes(a) === mes(b) ? `${d(a)} al ${d(b)} de ${mes(b)}` : `${d(a)} de ${mes(a)} al ${d(b)} de ${mes(b)}`;
 };
 
-// Para el huésped (WhatsApp): sin números de habitación, que no conoce
-export const cambioHuesped = (tramos) => {
-  const dias = listY(tramos.slice(1).map((t) => `el ${dayNum(t.checkIn)} de ${mes(t.checkIn)}`));
-  return `Con cambio de habitación ${dias}: ${tramos.length > 2 ? 'esos días' : 'ese día'} la habitación se deja a las 11 am y la otra se entrega a las 2 pm (o antes, si está lista). Mientras tanto les guardamos el equipaje.`;
+// Para el huésped (WhatsApp): el recorrido, un renglón por tramo y sin números de habitación, que no conoce.
+// La que ya usó no se vuelve a describir (Gian, 2 ene 2027):
+//   "• Del lun 18 al mar 19 de ene: vuelta a la misma habitación de cama queen, $990"
+const camaCorta = (desc) => String(desc).split(' + ')[0];
+export const esVuelta = (items, i) => items.slice(0, i).some((x) => x.room === items[i].room);
+export const tramoHuesped = (items, i) => {
+  const { from, to, desc } = items[i];
+  const fechas = mes(from) === mes(to) ? `Del ${dayNum(from)} al ${dayNum(to)} de ${mes(to)}` : `Del ${dayNum(from)} de ${mes(from)} al ${dayNum(to)} de ${mes(to)}`;
+  const que = !i
+    ? `habitación con ${desc}`
+    : esVuelta(items, i)
+    ? `vuelta a la misma habitación de ${camaCorta(desc)}`
+    : desc === items[i - 1].desc
+    ? 'cambio a otra habitación igual'
+    : `cambio a habitación con ${desc}`;
+  return `${fechas}: ${que}`;
 };
+export const cambioHuesped = (cambios, guests) =>
+  `${cambios > 1 ? 'Los días de cambio' : 'El día del cambio'}, salida 11 am y entrada 2 pm; ${guests === 1 ? 'te' : 'les'} guardamos el equipaje.`;
 
 // ── HUECOS: noches en que la habitación elegida está ocupada ──────────────────
 // Devuelve los huecos en orden, cada uno con las habitaciones libres TODAS esas noches:

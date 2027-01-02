@@ -1,5 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
+import { esVuelta } from './estadia';
 import { fmt, parseD, addDays, diffDays } from './dates';
 import { dayNum, mes } from './availability';
 
@@ -207,44 +208,48 @@ const moneyEn = (n) => {
 };
 const guestsEn = (n) => (n === 1 ? '1 guest' : `${n} guests`);
 const nightsEn = (n) => (n === 1 ? '1 night' : `${n} nights`);
-// Tramo de un cambio de habitación: "nights of Fri Nov 27 and Sat Nov 28" / "nights of Fri Nov 27 to Sun Nov 29"
-const nightsLabelEn = (from, to) => {
-  const n = diffDays(from, to);
-  const last = fmt(addDays(parseD(to), -1));
-  if (n <= 1) return `night of ${dayEn(from)}`;
-  if (n === 2) return `nights of ${dayEn(from)} and ${dayEn(last)}`;
-  return `nights of ${dayEn(from)} to ${dayEn(last)}`;
+// Un renglón por tramo de un cambio de habitación, igual que tramoHuesped en español
+const tramoEn = (v, i) => {
+  const d = (it) => ROOM_DESC_EN[it.room] || it.desc;
+  const que = !i
+    ? `room with ${d(v[i])}`
+    : esVuelta(v, i)
+    ? `back to the same room (${d(v[i]).split(' + ')[0]})`
+    : d(v[i]) === d(v[i - 1])
+    ? 'move to another identical room'
+    : `move to a room with ${d(v[i])}`;
+  return `${dayEn(v[i].from)} to ${dayEn(v[i].to)}: ${que}`;
 };
 
 // Igual que el de español: sin saludo y termina en los precios; aclara que son pesos mexicanos.
-export function quoteMessageEn({ checkIn, checkOut, guests, items, total, sinCargo = null, cambio = null }) {
+export function quoteMessageEn({ checkIn, checkOut, guests, items, total, sinCargo = null, viajes = [] }) {
   const n = diffDays(checkIn, checkOut);
   const lines = [`For ${guestsEn(guests)}, check-in ${dayEn(checkIn)} and check-out ${dayEn(checkOut)} (${nightsEn(n)}):`];
   // Habitaciones iguales (mismas camas, personas y precio) van juntas, igual que en español
   const groups = [];
-  items.forEach((it) => {
-    const key = `${it.desc}|${it.guests}|${it.total}|${it.nightsLabel || ''}`;
+  items.filter((it) => !it.nightsLabel).forEach((it) => {
+    const key = `${it.desc}|${it.guests}|${it.total}`;
     const g = groups.find((x) => x.key === key);
     if (g) g.count++;
     else groups.push({ key, it, desc: ROOM_DESC_EN[it.room] || it.desc, count: 1 });
   });
   groups.forEach(({ it, desc, count }) => {
-    const tramo = it.nightsLabel && it.from && it.to ? `, ${nightsLabelEn(it.from, it.to)}` : '';
     lines.push(
       count === 1
-        ? `• Room with ${desc} (${guestsEn(it.guests)})${tramo}: ${moneyEn(it.total)}`
-        : `• ${count} rooms with ${desc} (${guestsEn(it.guests)} each)${tramo}: ${moneyEn(it.total)} each`
+        ? `• Room with ${desc} (${guestsEn(it.guests)}): ${moneyEn(it.total)}`
+        : `• ${count} rooms with ${desc} (${guestsEn(it.guests)} each): ${moneyEn(it.total)} each`
     );
   });
+  viajes.forEach((v) =>
+    v.forEach((it, i) => lines.push(`• ${tramoEn(v, i)}${!i && it.guests !== guests ? ` (${guestsEn(it.guests)})` : ''}, ${moneyEn(it.total)}`))
+  );
   const { menores = 0, adicionales = 0 } = sinCargo || {};
   const free = [];
   if (menores) free.push(menores === 1 ? '1 child' : `${menores} children`);
   if (adicionales) free.push(adicionales === 1 ? '1 extra guest' : `${adicionales} extra guests`);
   if (free.length) lines.push(`Includes ${free.join(' and ')} free of charge.`);
-  if (cambio) {
-    const dias = cambio.slice(1).map((t) => dayEn(t.checkIn));
-    lines.push(`Includes a room change on ${dias.length > 1 ? `${dias.slice(0, -1).join(', ')} and ${dias[dias.length - 1]}` : dias[0]}: check-out of one room is at 11 am and the other is ready at 2 pm (or earlier if possible). We'll keep your luggage in the meantime.`);
-  }
+  if (viajes.length)
+    lines.push(`On ${viajes.some((v) => v.length > 2) ? 'room change days' : 'the room change day'}, check-out is 11 am and check-in 2 pm; we'll keep your luggage.`);
   if (items.length > 1 || guests > 1) {
     lines.push(`Total: ${moneyEn(total)}${guests > 1 ? ` (${moneyEn(total / guests)} per person)` : ''}`);
     lines.push(`Average per person per night: ${moneyEn(total / guests / n)}`);
