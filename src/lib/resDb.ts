@@ -65,6 +65,8 @@ export function prepRes(newRes) {
         newRes = { ...newRes, salidaAntes: null };
         datosLimpios.salida_antes = null;
       }
+      // Cambio de habitación (supabase/estadia.sql): solo se manda si la reserva es de una estadía con tramos
+      if (newRes.estadiaId) datosLimpios.estadia_id = newRes.estadiaId;
       if (newRes.grupoId) {
         datosLimpios.grupo_id = newRes.grupoId;
         datosLimpios.grupo_titular = !!newRes.grupoTitular;

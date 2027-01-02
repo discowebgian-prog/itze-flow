@@ -330,8 +330,8 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
       return { ...p.datosLimpios, fecha_carga: momento, usuario_carga: myName, modificado_por: myName };
     });
     const { error } = await supabase.from('reservas').insert(filas);
-    if (error) { notifyError(error, lista.length > 1 ? 'guardar el grupo' : 'guardar la reserva', { keep: true }); return false; }
-    notify(lista.length > 1 ? SAVED.grupo(lista) : SAVED.reserva(lista[0]));
+    if (error) { notifyError(error, lista.length > 1 && !lista[0].estadiaId ? 'guardar el grupo' : 'guardar la reserva', { keep: true }); return false; }
+    notify(lista.length > 1 ? (lista[0].estadiaId ? SAVED.estadia(lista) : SAVED.grupo(lista)) : SAVED.reserva(lista[0]));
     refresh();
     return true;
   }
@@ -408,7 +408,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     setEditRes(null);
     if (volverA.current) { setDrawerId(volverA.current); volverA.current = null; }
   }
-  async function guardarEdicion(p) {
+  async function guardarEdicion(p, opts = {}) {
     const r = editRes;
     // Extensión de estadía (si a una hospedada se le corrió la salida más tarde)
     const ext = extensionDe(r, p.checkOut);
@@ -418,6 +418,15 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
     if (r.propia) ({ error } = await supabase.from('reservas').update({ ...(volverA.current ? soloContacto(datosLimpios) : datosLimpios), modificado_por: myName }).eq('id', r.id));
     else {
       ({ error } = await supabase.rpc('equipo_contacto', { p_id: String(r.id), p_datos: soloContacto(datosLimpios) }));
+    }
+    // Cambio de habitación: los otros tramos de la estadía (mismo huésped) se guardan con este
+    for (const o of !error && r.estadiaId ? opts.also || [] : []) {
+      const d = prepRes(o).datosLimpios;
+      delete d.notas;
+      ({ error } = o.propia
+        ? await supabase.from('reservas').update({ ...(volverA.current ? soloContacto(d) : d), modificado_por: myName }).eq('id', o.id)
+        : await supabase.rpc('equipo_contacto', { p_id: String(o.id), p_datos: soloContacto(d) }));
+      if (error) break;
     }
     if (error) { notifyError(error, 'guardar los cambios', { keep: true }); return; }
     notify('Cambios guardados · ' + (p.guestName || r.guestName || ''));
@@ -910,7 +919,7 @@ export function EquipoView({ user, who = '', standalone = false, onLogout = null
           </Modal>
         )}</AnimatePresence>
         <AnimatePresence>{form && (
-          <Modal key="new" title={form.chain ? `Nueva reserva · ${form.chain.i} de ${form.chain.total} (cambio de habitación)` : 'Nueva reserva'} onClose={() => { setForm(null); avisoCot.cerrar(); }} isMobile={isMobile} tall>
+          <Modal key="new" title={form.chain ? `Nueva reserva · ${form.chain.i} de ${form.chain.total}` : 'Nueva reserva'} onClose={() => { setForm(null); avisoCot.cerrar(); }} isMobile={isMobile} tall>
             <ResForm desdeCotizar={!!form.initial} key={form.key} visibleProps={PROPS} prefillProp="hostel" prefillDate={form.initial?.checkIn || t}
               initial={form.initial} initialRooms={form.rooms || null} allRes={data.allRes || []} guestDecisions={[]} tarifas={tarifas}
               fixedSource="Directo-Puerta" equipo canPrice={puede(user, 'precio')}

@@ -55,7 +55,9 @@ export function groupVisits(list) {
   let end = '';
   sorted.forEach((r) => {
     const out = r.checkOut && r.checkOut > r.checkIn ? r.checkOut : r.checkIn;
-    if (visits.length && r.checkIn < end) {
+    // Cambio de habitación: los tramos de una misma estadía son una sola visita
+    const mismaEstadia = r.estadiaId && visits.length && visits[visits.length - 1].some((x) => x.estadiaId === r.estadiaId);
+    if (visits.length && (r.checkIn < end || mismaEstadia)) {
       visits[visits.length - 1].push(r);
       if (out > end) end = out;
     } else {

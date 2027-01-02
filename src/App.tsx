@@ -26,6 +26,7 @@ import { Backdrop, PopCard, SPRING_POP, SPRING_SHEET } from './components/ui/Mot
 import { Toast, OfflineBanner, useOnline } from './components/ui/Toast';
 import { toque } from './lib/toque';
 import { ConToque } from './components/ui/ConToque';
+import { estadiaOf, rutaText } from './lib/estadia';
 import { notify, notifyError, humanError, SAVED, checkInText, checkOutText, deleteText, afterCheckIn, afterCheckOut, afterPay, describeChange, describeChanges, nowMerida as horaMerida } from './lib/voice';
 import { WhoAmI } from './components/ui/WhoAmI';
 import { getDeviceName, setDeviceName } from './lib/device';
@@ -191,6 +192,8 @@ export default function AppMejorada() {
           grupoId: item.grupo_id || null,
           grupoTitular: item.grupo_titular === true,
           grupoReservante: item.grupo_reservante || null,
+          // Cambio de habitación: tramos de una misma estadía (supabase/estadia.sql)
+          estadiaId: item.estadia_id || null,
           // Paso 9: la cargó alguien del equipo ("Cargada por Mary" en el panel)
           cargadaPor: item.cargada_por || null,
           cargadaPorNombre: item.cargada_por_nombre || '',
@@ -640,6 +643,9 @@ export default function AppMejorada() {
           if (first.grupoId && /grupo_/.test(error.message || '')) {
             throw Object.assign(new Error('falta correr el SQL de grupos en Supabase (supabase/grupos_reservante.sql).'), { code: '42703' });
           }
+          if (first.estadiaId && /estadia_id/.test(error.message || '')) {
+            throw Object.assign(new Error('falta correr el SQL de cambio de habitación en Supabase (supabase/estadia.sql).'), { code: '42703' });
+          }
           throw error;
         }
 
@@ -680,7 +686,11 @@ export default function AppMejorada() {
       // Cartelito que se va solo
       notify(
         Array.isArray(input) && input.length > 1
-          ? SAVED.grupo(input)
+          ? input[0].estadiaId
+            ? SAVED.estadia(input)
+            : SAVED.grupo(input)
+          : opts.also?.length && first.estadiaId
+          ? SAVED.estadiaCambios(first)
           : opts.also?.length
           ? SAVED.grupoCambios(first)
           : !Array.isArray(input) && input.id
@@ -715,7 +725,7 @@ export default function AppMejorada() {
     setRes((prev) => prev.map((r) => (cambios[r.id] ? { ...r, ...cambios[r.id] } : r)));
     setModal(null);
     setDrawer({ ...base, ...cambios[input.id] });
-    notify(opts.also?.length ? SAVED.grupoCambios(input) : SAVED.cambios(input));
+    notify(opts.also?.length ? (input.estadiaId ? SAVED.estadiaCambios(input) : SAVED.grupoCambios(input)) : SAVED.cambios(input));
     return true;
   };
   const updateRes = async (id, changes) => {
@@ -1529,7 +1539,8 @@ export default function AppMejorada() {
           onDelete={(id) => {
             const r = res.find((x) => x.id === id);
             const members = groupOf(res, r);
-            setModal({ type: 'confirmDel', id, groupIds: members.length > 1 ? members.map((m) => m.id) : null });
+            const tramos = estadiaOf(res, r).filter((m) => m.status !== 'cancelada');
+            setModal({ type: 'confirmDel', id, groupIds: members.length > 1 ? members.map((m) => m.id) : tramos.length > 1 ? tramos.map((m) => m.id) : null, ruta: members.length > 1 ? '' : tramos.length > 1 ? rutaText(tramos) : '' });
           }}
           onOpenRes={(r) => setDrawer(r)}
           onPay={payRes}
@@ -1596,7 +1607,7 @@ export default function AppMejorada() {
               {modal.groupIds && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
                   <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-374151)' }}>
-                    🔗 Esta habitación es parte de un grupo de {modal.groupIds.length}.
+                    {modal.ruta ? `🔀 Es una estadía con cambio de habitación: ${modal.ruta}.` : `🔗 Esta habitación es parte de un grupo de ${modal.groupIds.length}.`}
                   </div>
                   <button
                     onClick={() => {
@@ -1605,7 +1616,7 @@ export default function AppMejorada() {
                     }}
                     style={{ padding: '10px', background: 'var(--c-FEF2F2)', border: '1.5px solid var(--c-FECACA)', borderRadius: 8, fontFamily: 'inherit', fontWeight: 700, cursor: 'pointer', color: 'var(--c-DC2626)' }}
                   >
-                    Solo esta habitación
+                    {modal.ruta ? 'Solo estas noches' : 'Solo esta habitación'}
                   </button>
                   <button
                     onClick={() => {
@@ -1614,7 +1625,7 @@ export default function AppMejorada() {
                     }}
                     style={{ padding: '10px', background: 'var(--c-FEF2F2)', border: '1.5px solid var(--c-FECACA)', borderRadius: 8, fontFamily: 'inherit', fontWeight: 700, cursor: 'pointer', color: 'var(--c-DC2626)' }}
                   >
-                    Todo el grupo ({modal.groupIds.length} habitaciones)
+                    {modal.ruta ? 'Toda la estadía' : `Todo el grupo (${modal.groupIds.length} habitaciones)`}
                   </button>
                 </div>
               )}
@@ -1682,7 +1693,7 @@ export default function AppMejorada() {
       )}</AnimatePresence>
       <AnimatePresence>{modal === 'new' && (
         <Modal key="new"
-          title={prefill.chain ? `Nueva reserva · ${prefill.chain.i} de ${prefill.chain.total} (cambio de habitación)` : 'Nueva reserva'}
+          title={prefill.chain ? `Nueva reserva · ${prefill.chain.i} de ${prefill.chain.total}` : 'Nueva reserva'}
           onClose={() => setModal(null)}
           isMobile={isMobile}
           tall

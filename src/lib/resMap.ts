@@ -57,6 +57,8 @@ export function rowToRes(item) {
           grupoId: item.grupo_id || null,
           grupoTitular: item.grupo_titular === true,
           grupoReservante: item.grupo_reservante || null,
+          // Cambio de habitación: tramos de una misma estadía (supabase/estadia.sql)
+          estadiaId: item.estadia_id || null,
   };
   // Paso 9: quién la cargó, si es de Mary (propia) y qué se sabe del pago en las ajenas
   r.cargadaPor = item.cargada_por || null;
