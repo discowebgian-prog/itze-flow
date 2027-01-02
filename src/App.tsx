@@ -665,7 +665,7 @@ export default function AppMejorada() {
         const ids = touched.map((t) => t.id);
         const debt = (r) => (Number(r?.totalAmount) || 0) - (Number(r?.paid) || 0);
         if (prev && prev.status !== 'hospedado' && input.status === 'hospedado') {
-          notify(afterCheckIn(touched, after), 'ok', { center: true });
+          notify(afterCheckIn(touched, after), 'ok', { center: true, breve: true });
           return true;
         }
         if (prev && prev.status !== 'finalizada' && input.status === 'finalizada') {
@@ -1050,7 +1050,7 @@ export default function AppMejorada() {
       return;
     }
     toque();
-    notify(afterCheckIn(after.filter((x) => ids.includes(x.id)), after), 'ok', { center: true });
+    notify(afterCheckIn(after.filter((x) => ids.includes(x.id)), after), 'ok', { center: true, breve: true });
   };
 
   const confCO = async (time) => {
