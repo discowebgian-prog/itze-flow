@@ -107,6 +107,20 @@ export function birthdayMessage(name, lang = 'es', staying = true) {
     : `¡Feliz cumpleaños${n ? `, ${n}` : ''}! 🎉 Te mandamos un abrazo grande desde Itzé Hostel, en Progreso. ¡Ojalá te volvamos a ver pronto! 🌴`;
 }
 
+// ── CAMBIO DE HABITACIÓN (el día anterior y cuando la nueva está lista) ──
+export const cambioManana = (name, de, a, lang = 'es') => {
+  const n = first(name);
+  return lang === 'en'
+    ? `Hi${n ? ` ${n}` : ''}! 👋 A reminder from Itzé Hostel: tomorrow you move from room ${de} to room ${a}. Please leave room ${de} by 11 am; we'll keep your luggage, and room ${a} will be ready at 2 pm (or earlier, we'll let you know) 🌴`
+    : `¡Hola${n ? `, ${n}` : ''}! 👋 Te recordamos que mañana te cambias de la habitación ${de} a la ${a}. Deja la ${de} a las 11 am; te guardamos el equipaje, y la ${a} se entrega a las 2 pm (si está antes, te avisamos) 🌴`;
+};
+export const cambioLista = (name, de, a, lang = 'es') => {
+  const n = first(name);
+  return lang === 'en'
+    ? `Hi${n ? ` ${n}` : ''}! Your new room, number ${a}, is ready. You can move in whenever you like 🌴`
+    : `¡Hola${n ? `, ${n}` : ''}! Tu nueva habitación, la ${a}, ya está lista. Puedes pasar cuando quieras 🌴`;
+};
+
 // ── FACTURA: pedido de datos al huésped (texto de Gian) ──
 export const invoiceRequest = () =>
   `Hola, aquí hostel boutique ITZÉ. Para que podamos facturarte, por favor envíanos:

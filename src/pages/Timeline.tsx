@@ -1,5 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
+import { vieneDe, vaA } from '../lib/estadia';
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { ROOMS, srcShort, RS, PS, BLOCK_COLORS, ALERTS, getAlerts } from '../lib/constants';
@@ -122,6 +123,7 @@ export function Timeline({
   const [drag, setDrag] = useState(null);
   const [dConf, setDConf] = useState(null);
   const [tooltip, setTooltip] = useState(null);
+  const [estSel, setEstSel] = useState(null); // estadía con cambio de habitación que se tocó: se marcan todas sus barras
   const [antes, setAntes] = useState(null); // marquita "se fue antes": lista de reservas de ese día
   const [hdrDrag, setHdrDrag] = useState(null);
   const [gridEl, setGridEl] = useState(null);
@@ -1284,6 +1286,8 @@ export function Timeline({
                   const H = ROW - 12; 
                   const W = Math.max(4, r.pxR - r.pxL - 4);
                   const isDrag = drag && drag.id === r.id;
+                  // Cambio de habitación: de dónde viene (antes del nombre) y a dónde va (en la punta)
+                  const viene = vieneDe(reservations, r), va = vaA(reservations, r);
                   const cid = `c${r.id}`;
                   const tx = (r.cutLeft ? 8 : Math.min(14, W * 0.2) + 4) + (r.source === 'Booking' ? 4 : 0);
 
@@ -1328,6 +1332,7 @@ export function Timeline({
                       onClick={(e) => {
                         e.stopPropagation();
                         if (dragRef.current || Date.now() < noClickUntil.current) return;
+                        setEstSel(r.estadiaId || null);
                         onClickRes(r);
                       }}
                     >
@@ -1390,13 +1395,20 @@ export function Timeline({
                             }}
                             clipPath={`url(#${cid})`}
                           >
-                                                        {r.grupoId ? ic('link', 11, { marginRight: 3 }) : ''}{r.estadiaId ? '⇄ ' : ''}
+                                                        {r.grupoId ? ic('link', 11, { marginRight: 3 }) : ''}{viene && W > 95 ? `${viene.room} → ` : r.estadiaId ? '⇄ ' : ''}
                             {r.guestName}
                             {r.companions?.length > 0
                               ? ` +${r.companions.length}`
                               : ''}{' '}
                             ({srcShort(r.source)})
                           </text>
+                          {va && !r.cutRight && W > 95 && (
+                            <g clipPath={`url(#${cid})`} style={{ pointerEvents: 'none' }}>
+                              <rect x={W - D - 32} y={0} width={34 + D} height={H / 2 + 2} fill={bc.bg} />
+                              <text x={W - D - 4} y={H / 2 - 2} textAnchor="end" fontSize={10.5} fontWeight={800} fill={bc.text} style={{ fontFamily: 'system-ui,sans-serif' }}>→ {va.room}</text>
+                            </g>
+                          )}
+                          {r.estadiaId && r.estadiaId === estSel && <path d={shape} fill="none" stroke="var(--c-7C3AED)" strokeWidth={3} style={{ pointerEvents: 'none' }} />}
                           <text
                             x={tx}
                             y={H / 2 + 10}
@@ -1443,7 +1455,7 @@ export function Timeline({
                               lineHeight: '1.2',
                             }}
                           >
-                                                        {r.grupoId ? ic('link', 11, { marginRight: 3 }) : ''}{r.estadiaId ? '⇄ ' : ''}
+                                                        {r.grupoId ? ic('link', 11, { marginRight: 3 }) : ''}{viene && W > 95 ? `${viene.room} → ` : r.estadiaId ? '⇄ ' : ''}
                             {r.guestName} ({srcShort(r.source)})
                           </span>
                           <span

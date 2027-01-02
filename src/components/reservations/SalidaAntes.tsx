@@ -64,7 +64,7 @@ export function SalidaAntesBox({ res, verPlata, avisoSaldo, onSave, onClose }) {
       <div style={{ fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.45, marginTop: 3 }}>
         {hoy ? 'Llegó hoy y se va hoy mismo.' : `Tenía hasta el ${diaMes(res.checkOut)}.`} {res.room || 'La habitación'} queda libre desde ahora y la reserva se conserva.
         {res.grupoId ? ' Es solo para esta habitación del grupo.' : ''}
-        {res.estadiaId ? ' Ojo: si tiene más noches reservadas en otra habitación, siguen reservadas. Si no va a usarlas, eliminalas aparte.' : ''}
+        {res.estadiaId ? ' Si tiene más noches en otra habitación, no se liberan solas.' : ''}
       </div>
       {pideDev && (
         <>

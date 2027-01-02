@@ -102,3 +102,6 @@
 .eq .eq-finl { display: flex; flex-direction: column; gap: 8px; margin: 16px -8px; max-height: 42vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .eq .eq-finl button { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 48px; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; line-height: 1.35; text-align: left; flex: none; }
 .eq .eq-finl .ic { width: 22px; height: 22px; flex: none; color: var(--acc); }
+
+/* Cambio de habitación: alguien ya dejó la otra y espera esta */
+.eq .eq-espera{margin-top:4px;padding:7px 11px;border-radius:11px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);font-weight:700;font-size:15px;width:fit-content}

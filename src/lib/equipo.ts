@@ -81,6 +81,9 @@ export function roomsOfDay(reservas, marks, d) {
     else if (entra) status = 'entrada';
     else if (queda) status = 'estancia';
     if (!status) return;
+    // Cambio de habitación: el que sale se cambia a otra, o el que entra viene de otra (misma estadía)
+    const sigue = sale && sale.estadia_id ? reservas.find((x) => x.estadia_id === sale.estadia_id && x.id !== sale.id && x.fecha_ingreso === d) : null;
+    const antes = entra && entra.estadia_id ? reservas.find((x) => x.estadia_id === entra.estadia_id && x.id !== entra.id && x.fecha_salida === d) : null;
     const m = marks.find((x) => x.fecha === d && x.habitacion === id) || {};
     const stay = queda || (status === 'salida' ? sale : null);
     const late = sale && sale.late_checkout_hora ? String(sale.late_checkout_hora).slice(0, 5) : '';
@@ -88,6 +91,9 @@ export function roomsOfDay(reservas, marks, d) {
       date: d, room: id, num: roomNum(id), status,
       // Ids de las reservas (paso 9: tocar el nombre abre el panel de la reserva)
       sale_id: sale ? sale.id : null, entra_id: entra ? entra.id : null, queda_id: queda ? queda.id : null,
+      va_a: sigue ? sigue.habitacion : '', viene_de: antes ? antes.habitacion : '',
+      sale_estado: sale ? sale.estado : '', entra_estado: entra ? entra.estado : '', antes_id: antes ? antes.id : null,
+      espera: !!(antes && antes.estado === 'finalizada' && entra.estado === 'por_llegar'),
       guest: status === 'estancia' ? queda.huesped : sale ? sale.huesped : '',
       guest_in: entra ? entra.huesped : '',
       // Nota para el equipo de cada reserva de la habitación (supabase/nota_equipo.sql)
@@ -170,7 +176,9 @@ export const rKey = (r) => {
 export function ordenarHoy(list, lista = (r) => !!r.ready_at) {
   const conHora = list.some((r) => r.hora_dicha && !lista(r));
   const o = (r) => (conHora && r.status === 'entrada' ? RST.sale_entra.o : rOrd(r));
-  return [...list].sort((p, q) => (lista(p) - lista(q)) || (o(p) - o(q)) || rKey(p).localeCompare(rKey(q)) || (rOrd(p) - rOrd(q)) || p.room.localeCompare(q.room));
+  // Primero la habitación a la que alguien se cambia hoy: ya está en el hostel y la espera con sus cosas
+  const muda = (r) => (r.viene_de && !lista(r) ? (r.espera ? 0 : 1) : 2);
+  return [...list].sort((p, q) => (lista(p) - lista(q)) || (muda(p) - muda(q)) || (o(p) - o(q)) || rKey(p).localeCompare(rKey(q)) || (rOrd(p) - rOrd(q)) || p.room.localeCompare(q.room));
 }
 
 // Precio de hoy de una habitación libre, del tarifario de Flow (promo, fecha especial o Normal)
@@ -189,7 +197,7 @@ export async function loadEquipo({ conReservas = false } = {}) {
   const hoy = hoyStr();
   if (spawned !== hoy) { spawned = hoy; await supabase.rpc('equipo_programadas_hoy'); }
   const desde = fmt(addDays(nowMerida(), -DIAS_ATRAS));
-  const [t, d, s, m, r, ta, all] = await Promise.all([
+  const [t, d, s, m, r, ta, all, , cam] = await Promise.all([
     supabase.from('equipo_tareas').select('*').eq('propiedad', PROP).order('creada_en', { ascending: false }).limit(300),
     supabase.from('equipo_dias').select('*').eq('propiedad', PROP).gte('fecha', desde),
     supabase.from('equipo_insumos').select('*').eq('propiedad', PROP).order('creado_en', { ascending: false }).limit(100),
@@ -198,9 +206,11 @@ export async function loadEquipo({ conReservas = false } = {}) {
     supabase.from('tarifas').select('*'),
     conReservas ? supabase.rpc('equipo_reservas_todas') : Promise.resolve({ data: null }),
     cargarCierres(), // habitaciones cerradas (Mary solo las ve)
+    supabase.rpc('equipo_cambios', { p_desde: desde, p_hasta: mananaStr() }), // tramos de una misma estadía (si falta el SQL, no hay cambios)
   ]);
   if (t.error) throw t.error;
   const tareas = t.data || [];
+  const estadias = Object.fromEntries((cam?.error ? [] : cam?.data || []).map((x) => [String(x.id), x.estadia_id]));
   // Fotos: enlace temporal (el bucket es privado)
   const paths = [...new Set(tareas.map((x) => x.foto).filter(Boolean))];
   let fotos = {};
@@ -214,7 +224,7 @@ export async function loadEquipo({ conReservas = false } = {}) {
     libres: (d.data || []).filter((x) => x.libre).map((x) => x.fecha),
     insumos: s.error ? [] : s.data || [],
     marcas: m.error ? [] : m.data || [],
-    reservas: (r.error ? [] : r.data || []).filter((x) => (x.propiedad || PROP) === PROP),
+    reservas: (r.error ? [] : r.data || []).filter((x) => (x.propiedad || PROP) === PROP).map((x) => ({ ...x, estadia_id: estadias[String(x.id)] || null })),
     tarifas: ta.error ? [] : ta.data || [],
     sinReservas: !!r.error,
     allRes: Array.isArray(all.data) ? all.data.map(rowToRes) : [],

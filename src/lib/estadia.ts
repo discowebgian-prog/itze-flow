@@ -122,3 +122,23 @@ export function pagoEnOrden(monto, totales) {
   if (parts.length) parts[parts.length - 1] = Math.round((parts[parts.length - 1] + rest) * 100) / 100;
   return parts;
 }
+
+// ── EL DÍA DEL CAMBIO (Gian, 2 ene 2027): dos pasos, porque la otra habitación puede no estar lista ──
+// 1. Dejó la habitación → ese tramo queda finalizado · 2. Ya entró a la otra → ese tramo queda hospedado.
+// "Esperando" no se guarda: es el tramo viejo finalizado y el nuevo todavía por llegar.
+const vivo = (r) => r && !r.deleted && r.status !== 'cancelada' && r.status !== 'eliminada';
+// De dónde viene / a dónde se cambia una reserva (el tramo pegado en fechas), o null
+export const vieneDe = (all, r) => (r && r.estadiaId ? all.find((x) => vivo(x) && x.id !== r.id && x.estadiaId === r.estadiaId && x.checkOut === r.checkIn) : null) || null;
+export const vaA = (all, r) => (r && r.estadiaId ? all.find((x) => vivo(x) && x.id !== r.id && x.estadiaId === r.estadiaId && x.checkIn === r.checkOut) : null) || null;
+// 'dejar' (hoy se muda) · 'espera' (ya dejó la vieja) · 'hecho' · 'manana' · null
+export function pasoDe(de, a, hoy) {
+  if (!de || !a) return null;
+  if (a.checkIn === nextDay(hoy)) return de.status === 'hospedado' || de.status === 'por_llegar' ? 'manana' : null;
+  if (a.checkIn > hoy || a.checkOut <= hoy) return null;
+  if (a.status === 'hospedado') return a.checkIn === hoy ? 'hecho' : null;
+  if (a.status !== 'por_llegar') return null;
+  return de.status === 'hospedado' ? 'dejar' : de.status === 'finalizada' ? 'espera' : null;
+}
+// Todos los cambios de hoy (o que quedaron sin terminar) y de mañana: [{ de, a, paso }]
+export const cambiosDe = (all, hoy) =>
+  all.filter((r) => vivo(r) && r.estadiaId).map((a) => ({ a, de: vieneDe(all, a) })).map((c) => ({ ...c, paso: pasoDe(c.de, c.a, hoy) })).filter((c) => c.paso);

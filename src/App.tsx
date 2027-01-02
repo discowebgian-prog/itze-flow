@@ -27,6 +27,7 @@ import { Toast, OfflineBanner, useOnline } from './components/ui/Toast';
 import { toque } from './lib/toque';
 import { ConToque } from './components/ui/ConToque';
 import { estadiaOf, rutaText } from './lib/estadia';
+import { roomNum } from './lib/availability';
 import { notify, notifyError, humanError, SAVED, checkInText, checkOutText, deleteText, afterCheckIn, afterCheckOut, afterPay, describeChange, describeChanges, nowMerida as horaMerida } from './lib/voice';
 import { WhoAmI } from './components/ui/WhoAmI';
 import { getDeviceName, setDeviceName } from './lib/device';
@@ -989,6 +990,54 @@ export default function AppMejorada() {
     cambiarLocal(r.id, changes);
     toque();
     notify(afterCheckOut({ ...r, ...changes }, res.map((x) => (x.id === r.id ? { ...x, ...changes } : x))), 'ok', { center: true });
+    // Tenía más noches en otra habitación: ofrecer liberarlas (si están pagadas, primero hay que ver la plata)
+    const despues = r.estadiaId ? res.filter((x) => x.estadiaId === r.estadiaId && x.id !== r.id && x.status === 'por_llegar' && x.checkIn >= r.checkOut) : [];
+    if (despues.length) {
+      const pagadas = despues.reduce((s, x) => s + (Number(x.paid) || 0), 0);
+      setDrawer(null);
+      setModal({ type: 'liberar', ids: despues.map((x) => x.id), rooms: despues.map((x) => roomNum(x.room)), quien: r.guestName || 'El huésped', pagadas, primera: despues[0] });
+    }
+    return true;
+  };
+  // ── CAMBIO DE HABITACIÓN, EL DÍA ── (dos pasos: la otra puede no estar lista todavía)
+  // que: 'dejo' | 'entro' | 'directo'. "Esperando" = el tramo viejo finalizado y el nuevo por llegar.
+  const mudar = async (que, { de, a }) => {
+    const cambios = [...(que !== 'entro' ? [[de.id, 'finalizada']] : []), ...(que !== 'dejo' ? [[a.id, 'hospedado']] : [])];
+    for (const [id, estado] of cambios) {
+      const { error } = await rdb.update({ estado }).eq('id', id);
+      if (error) {
+        notifyError(error, 'guardar el cambio de habitación');
+        return false;
+      }
+      cambiarLocal(id, { status: estado });
+    }
+    if (que !== 'entro') {
+      // Mary ve que ya puede entrar a limpiarla
+      const { error } = await supabase.from('equipo_habitaciones').upsert({ propiedad: 'hostel', fecha: fmt(horaMerida()), habitacion: de.room, salieron_en: new Date().toISOString(), salieron_por_nombre: whoRef.current || 'Dueños' });
+      if (error) notifyError(error, `marcar que dejaron la ${roomNum(de.room)}`);
+    }
+    toque();
+    const quien = String(a.guestName || 'El huésped').split(' ')[0];
+    notify(que === 'dejo' ? `${quien} dejó la ${roomNum(de.room)} · espera la ${roomNum(a.room)}` : `${quien} ya está en la ${roomNum(a.room)}`, 'ok', { center: true });
+    return true;
+  };
+  // Se queda más noches (ya alojado): sigue en la misma, en otra, o en las dos
+  const extender = async (r, propio, nuevos) => {
+    const estadiaId = nuevos.length ? r.estadiaId || newGroupId() : r.estadiaId;
+    const base = { ...r, ...(propio || {}), ...(propio ? extensionDe(r, propio.checkOut) || {} : {}), ...(estadiaId ? { estadiaId } : {}) };
+    if (nuevos.length) {
+      const { id, salidaAntes, checkoutOriginal, extendidaNoches, checkInAt, checkOutAt, horaLlegada, ...datos } = r;
+      const ok = await saveRes(nuevos.map((t) => ({
+        ...datos, ...t, estadiaId, status: 'por_llegar', paid: 0, lateCheckout: '', lateCost: '', notes: '',
+        source: r.source === 'Booking' ? 'Directo-Puerta' : r.source, paymentMethod: r.source === 'Booking' ? 'efectivo' : r.paymentMethod,
+      })));
+      if (!ok) return false;
+    }
+    if (propio || !r.estadiaId) {
+      const ok = await saveRes(base);
+      if (!ok) return false;
+    }
+    setDrawer(base);
     return true;
   };
   const devolucionSalida = async (r, devuelto) => {
@@ -1557,9 +1606,37 @@ export default function AppMejorada() {
           onCheckOut={handleCO}
           onSetLate={setLateCheckout}
           onNotaEquipo={saveNotaEquipo}
+          onMudar={mudar}
+          onExtender={extender}
           onSalidaAntes={seVanAntes}
           salidaAcciones={{ onDevolucion: devolucionSalida, onDeshacer: deshacerSalida }}
         />
+      )}</AnimatePresence>
+      <AnimatePresence>{modal?.type === 'liberar' && (
+        <Backdrop key="liberar" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <PopCard style={{ background: 'var(--card)', borderRadius: 22, maxWidth: 360, width: '100%', padding: 22, boxSizing: 'border-box', textAlign: 'center', boxShadow: '0 24px 64px rgba(0,0,0,.25)' }}>
+            <div style={{ fontSize: 17, fontWeight: 'var(--w-title)', color: 'var(--ink)' }}>{modal.quien} tenía más noches en la {modal.rooms.join(' y la ')}</div>
+            <p style={{ fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.45, margin: '8px 0 16px' }}>
+              {modal.pagadas > 0 ? `Ya pagó $${modal.pagadas.toLocaleString('es-MX')} por esas noches. Abrí la reserva para decidir la devolución antes de cancelarla.` : '¿Las liberamos, así se pueden vender?'}
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button
+                onClick={async () => {
+                  const m = modal;
+                  setModal(null);
+                  if (m.pagadas > 0) return setDrawer(res.find((x) => x.id === m.primera.id) || m.primera);
+                  const { error } = await rdb.update({ estado: 'cancelada' }).in('id', m.ids);
+                  if (error) return notifyError(error, 'liberar las noches');
+                  setRes((prev) => prev.map((x) => (m.ids.includes(x.id) ? { ...x, status: 'cancelada' } : x)));
+                  notify('Listo, esas noches quedaron libres');
+                }}
+                style={{ padding: 13, border: 'none', borderRadius: 13, background: 'var(--acc)', color: '#fff', fontFamily: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}>
+                {modal.pagadas > 0 ? 'Ver esa reserva' : 'Sí, liberarlas'}
+              </button>
+              <button onClick={() => setModal(null)} style={{ padding: 13, border: 'none', borderRadius: 13, background: 'var(--fill)', color: 'var(--ink)', fontFamily: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>Dejarlas reservadas</button>
+            </div>
+          </PopCard>
+        </Backdrop>
       )}</AnimatePresence>
       <AnimatePresence>{modal?.type === 'confirmDel' && (
         <Backdrop key="confirmDel"

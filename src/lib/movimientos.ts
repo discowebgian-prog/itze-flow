@@ -42,8 +42,10 @@ export function movTexto(m) {
     case 'nueva':
       return { title: `${por} cargó una reserva`, body: quien + fechas + (Number(m.pagado) > 0 ? ` · pagó ${plata(m.pagado)} en ${forma}` : ' · sin pago todavía') };
     case 'cobro': return { title: `${por} cobró ${plata(m.monto)} en ${forma}`, body: quien };
-    case 'checkin': return { title: `${por} hizo el check-in`, body: quien };
-    case 'checkout': return { title: `${por} hizo el check-out`, body: quien + (m.nota ? ` · ${m.nota}` : '') };
+    case 'checkin': if (/^Viene de/.test(m.nota || '')) return { title: `${m.huesped || 'El huésped'} ya está en la ${String(m.habitacion || '').replace(/^P/i, '')}`, body: `Lo registró ${por} · ${m.nota.toLowerCase()}` };
+      return { title: `${por} hizo el check-in`, body: quien };
+    case 'checkout': if (/^Se cambia/.test(m.nota || '')) return { title: `${m.huesped || 'El huésped'} dejó la ${String(m.habitacion || '').replace(/^P/i, '')}`, body: `Lo registró ${por} · ${m.nota.toLowerCase()}` };
+      return { title: `${por} hizo el check-out`, body: quien + (m.nota ? ` · ${m.nota}` : '') };
     case 'nota': return m.nota ? { title: `${por} dejó una nota para el equipo`, body: `${quien}: “${m.nota}”` } : { title: `${por} borró la nota para el equipo`, body: quien };
     case 'cotizacion': return { title: `${por} hizo una cotización`, body: [m.habitacion, m.nota].filter(Boolean).join(' · ') + fechas + ` · ${plata(m.monto)}` };
     case 'cotizacion_dejada': return { title: `${por} dejó una cotización a mitad`, body: (m.nota || '') + fechas };

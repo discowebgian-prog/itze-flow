@@ -20,6 +20,8 @@ import { Modal } from '../components/ui/Modal';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { Icon } from '../components/ui/Icon';
+import { cambiosDe, vieneDe, vaA } from '../lib/estadia';
+import { roomNum } from '../lib/availability';
 import { proximasTransferencias, payoutText, porRevisarBooking } from '../lib/booking';
 import { MOV_TIPO, movTexto, cuando } from '../lib/movimientos';
 import { supabase } from '../lib/supabase';
@@ -95,11 +97,14 @@ export function Dashboard({
 
   const isNow = (r) => parseD(r.checkIn) <= TODAY && TODAY < parseD(r.checkOut);
   const active = reservations.filter(isNow);
-  const ciToday = reservations.filter((r) => r.checkIn === fmt(TODAY));
-  const coToday = reservations.filter((r) => r.checkOut === fmt(TODAY));
+  const ciToday = reservations.filter((r) => r.checkIn === fmt(TODAY) && !vieneDe(reservations, r));
+  const coToday = reservations.filter((r) => r.checkOut === fmt(TODAY) && !vaA(reservations, r));
+  // Cambios de habitación: no llega ni se va nadie, van en su propia lista
+  const cambios = cambiosDe(reservations, fmt(TODAY)).sort((x, y) => (x.paso === 'manana') - (y.paso === 'manana'));
+  const cambioSub = { dejar: 'Hoy, desde las 11', espera: 'Está esperando la habitación', hecho: 'Ya se cambió ✓', manana: 'Mañana · avisarle' };
   // Se van mañana (para organizar la limpieza y los check-outs del día siguiente)
   const coTomorrow = reservations.filter(
-    (r) => r.checkOut === fmt(addDays(TODAY, 1)) && r.status !== 'cancelada' && r.status !== 'finalizada'
+    (r) => r.checkOut === fmt(addDays(TODAY, 1)) && r.status !== 'cancelada' && r.status !== 'finalizada' && !vaA(reservations, r)
   );
   // Estrategia de la semana: patrón de las últimas 4 semanas (cambia los lunes)
   const pattern = weeklyPattern(reservations);
@@ -508,6 +513,18 @@ export function Dashboard({
             </div>
           ))}
         </section>
+      )}
+
+      {/* Cambian de habitación (hoy y mañana) */}
+      {cambios.length > 0 && (
+        <Group title="Cambian de habitación" icon="shuffle" col="var(--c-7C3AED)">
+          {cambios.map((c, liI) =>
+            row(c.paso === 'dejar' || c.paso === 'manana' ? c.de : c.a, liI, {
+              icon: 'shuffle', col: 'var(--c-7C3AED)', bg: 'var(--c-F5F3FF)', sub: cambioSub[c.paso],
+              right: <b style={{ fontSize: 14, color: c.paso === 'espera' ? 'var(--c-B45309)' : 'var(--c-6D28D9)', whiteSpace: 'nowrap' }}>{roomNum(c.de.room)} → {roomNum(c.a.room)}</b>,
+            })
+          )}
+        </Group>
       )}
 
       {/* Llegan hoy */}
