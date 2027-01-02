@@ -69,6 +69,7 @@
   --c-D97706: #D97706;
   --c-DB2777: #DB2777;
   --c-DBEAFE: #DBEAFE;
+  --hoy-col: #C8DFFE;      /* columna de hoy en el calendario: un toque más intensa que DBEAFE */
   --c-DC2626: #DC2626;
   --c-DCFCE7: #DCFCE7;
   --c-DDD6FE: #DDD6FE;
@@ -179,6 +180,7 @@
     --c-D97706: #D97706;
     --c-DB2777: #DB2777;
     --c-DBEAFE: #182D49;
+    --hoy-col: #1E3A5F;
     --c-DC2626: #EF4444;
     --c-DCFCE7: #184929;
     --c-DDD6FE: #342673;
