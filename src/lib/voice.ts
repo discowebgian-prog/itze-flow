@@ -25,12 +25,14 @@ export const onNotify = (fn) => {
 // pedido de Gian). No bloquea: el toque pasa de largo y se puede seguir trabajando.
 export const notify = (text, kind = 'ok', opts = {}) => {
   if (!text) return;
-  listeners.forEach((fn) => fn({ text, kind, center: !!opts.center, id: Date.now() + Math.random() }));
+  listeners.forEach((fn) => fn({ text, kind, center: !!opts.center, breve: !!opts.breve, id: Date.now() + Math.random() }));
 };
 // Cuánto queda en pantalla: lo justo para leerlo (los del centro, un poco más)
 export const toastMs = (t) =>
   t.kind === 'error'
     ? 6500
+    : t.breve // check-in: texto corto, se va antes
+    ? Math.min(4000, Math.max(2500, 1300 + String(t.text).length * 35))
     : t.center
     ? Math.min(6000, Math.max(3500, 2000 + String(t.text).length * 45))
     : Math.min(4500, Math.max(2000, 1200 + String(t.text).length * 45));
@@ -418,8 +420,8 @@ export function daySummary(reservations, now = nowMerida()) {
 // ── CARTELITOS ÚTILES DEL EQUIPO ──────────────────────────────────────────────
 // after: todas las reservas ya con el cambio aplicado
 
-// Check-in: "Listo, Ana López ya está en P2 · se va el mié 11 · le queda saldo de $1,100"
-// Grupo completo: "Listo, los 8 del grupo de Ana López ya están en casa · P1, P2 y P3"
+// Check-in (sin "Listo": ya lo dice el ✓): "Ana López ya está en P2 · se va el mié 11 · le queda saldo de $1,100"
+// Grupo completo: "Los 8 del grupo de Ana López ya están en casa · P1, P2 y P3"
 export function afterCheckIn(list, after) {
   const l = asList(list);
   const g = l[0] || {};
@@ -427,13 +429,13 @@ export function afterCheckIn(list, after) {
     const members = after.filter((r) => live(r) && r.grupoId === g.grupoId);
     if (members.length > 1 && members.every((r) => r.status === 'hospedado')) {
       const u = units(members)[0];
-      return `Listo, los ${u.people} del grupo de ${u.name || 'sin nombre'} ya están en casa · ${roomsText(u.rooms)}`;
+      return `Los ${u.people} del grupo de ${u.name || 'sin nombre'} ya están en casa · ${roomsText(u.rooms)}`;
     }
   }
-  if (l.length > 1) return `Listo, ${roomsText(l.map((r) => r.room))} ya están en casa`;
+  if (l.length > 1) return `${roomsText(l.map((r) => r.room))} ya están en casa`;
   const saldo = debe(l);
   return [
-    `Listo, ${whoOf(g) || 'el huésped'} ya está${g.room ? ` en ${g.room}` : ' en casa'}`,
+    `${whoOf(g) || 'El huésped'} ya está${g.room ? ` en ${g.room}` : ' en casa'}`,
     g.checkOut ? `se va el ${dayNum(g.checkOut)}` : '',
     saldo > 0 ? `le queda saldo de ${currency(saldo)}` : '',
   ]
