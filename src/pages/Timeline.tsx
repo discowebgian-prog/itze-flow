@@ -1390,7 +1390,7 @@ export function Timeline({
                             }}
                             clipPath={`url(#${cid})`}
                           >
-                                                        {r.grupoId ? ic('link', 11, { marginRight: 3 }) : ''}
+                                                        {r.grupoId ? ic('link', 11, { marginRight: 3 }) : ''}{r.estadiaId ? '⇄ ' : ''}
                             {r.guestName}
                             {r.companions?.length > 0
                               ? ` +${r.companions.length}`
@@ -1443,7 +1443,7 @@ export function Timeline({
                               lineHeight: '1.2',
                             }}
                           >
-                                                        {r.grupoId ? ic('link', 11, { marginRight: 3 }) : ''}
+                                                        {r.grupoId ? ic('link', 11, { marginRight: 3 }) : ''}{r.estadiaId ? '⇄ ' : ''}
                             {r.guestName} ({srcShort(r.source)})
                           </span>
                           <span

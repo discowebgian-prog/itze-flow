@@ -164,6 +164,12 @@ export const SAVED = {
     const g = list.find((r) => r.grupoTitular) || list[0];
     return `${whoOf(g) ? `Grupo de ${whoOf(g)} guardado` : 'Grupo guardado'}${w ? ` · ${w}` : ''}`;
   },
+  // Cambio de habitación: "Reserva de Ana guardada · P2 → P5 → P2, del mar 5 al sáb 16 de ene"
+  estadia: (list) => {
+    const last = list[list.length - 1];
+    return `${whoOf(list[0]) ? `Reserva de ${whoOf(list[0])} guardada` : 'Reserva guardada'} · ${list.map((r) => r.room).join(' → ')}, ${stayRange(list[0].checkIn, last.checkOut)}`;
+  },
+  estadiaCambios: (r) => `Cambios guardados en la estadía${whoOf(r) ? ` de ${whoOf(r)}` : ''}`,
   // Editar: "Cambios guardados · Lucía Gómez, P1"
   cambios: (r) => {
     const parts = [whoOf(r), r?.room].filter(Boolean).join(', ');
@@ -530,7 +536,7 @@ export function describeChange(by, type, row, old) {
   if (!row || !row.id) return null;
   const h = String(row.huesped || '').trim() || 'una reserva';
   const hab = row.habitacion ? ` (${row.habitacion})` : '';
-  const base = { by, group: row.grupo_id || null, type, name: h, room: row.habitacion || '' };
+  const base = { by, group: row.grupo_id || row.estadia_id || null, estadia: !!row.estadia_id, type, name: h, room: row.habitacion || '' };
   const fechas = row.fecha_ingreso && row.fecha_salida ? dayRange(row.fecha_ingreso, row.fecha_salida) : '';
   if (type === 'INSERT') return { ...base, text: `${by} cargó una reserva: ${h}${hab}${fechas ? `, ${fechas}` : ''}` };
   if (type !== 'UPDATE') return null;
@@ -564,6 +570,12 @@ export function describeChanges(list) {
   const g = list[0].group;
   if (g && list.every((x) => x.group === g)) {
     const rooms = roomsText([...new Set(list.map((x) => x.room).filter(Boolean))]);
+    // Cambio de habitación: es un solo huésped, no un grupo
+    if (list[0].estadia) {
+      const t = list.every((x) => x.type === list[0].type) ? list[0].type : '';
+      const v = t === 'INSERT' ? 'cargó una reserva con cambio de habitación' : t === 'PAY' ? 'cobró la estadía' : t === 'DELETE' ? 'eliminó la estadía' : 'hizo cambios en la estadía';
+      return `${by} ${v}${t === 'INSERT' ? ':' : ' de'} ${list[0].name}${rooms ? ` (${rooms})` : ''}`;
+    }
     const tipo = list.every((x) => x.type === list[0].type) ? list[0].type : '';
     const verb =
       tipo === 'INSERT' ? 'cargó un grupo' : tipo === 'CHECKIN' ? 'hizo el check-in del grupo' : tipo === 'CHECKOUT' ? 'hizo el check-out del grupo' : tipo === 'PAY' ? 'cobró al grupo' : tipo === 'DELETE' ? 'eliminó el grupo' : 'hizo cambios en el grupo';

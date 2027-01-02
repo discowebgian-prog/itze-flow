@@ -34,6 +34,7 @@ import {
   SHARED_FIELDS,
   SHARED_LABELS,
 } from '../../lib/groups';
+import { estadiaOf, rutaText, tramoFechas, pagoEnOrden } from '../../lib/estadia';
 import { DocLink } from '../ui/DocLink';
 import { BOOKING_PAGO, bookingPayout, payoutText, pricingConMonto } from '../../lib/booking';
 import { MontoBooking } from './MontoBooking';
@@ -202,15 +203,19 @@ export function ResForm({
   const nights = f.checkIn && f.checkOut ? diffDays(f.checkIn, f.checkOut) : 0;
   const isHostel = f.propertyId === 'hostel';
   const selRoom = isHostel ? ROOMS.find((r) => r.id === f.room) : null;
-  const maxG = selRoom ? selRoom.maxGuests : isHostel ? 1 : 6;
+  const maxG = Array.isArray(initial?.tramos) ? Math.min(...initial.tramos.map((t) => (ROOMS.find((r) => r.id === t.room) || {}).maxGuests || 1)) : selRoom ? selRoom.maxGuests : isHostel ? 1 : 6;
   const addlCount = Math.max(0, f.totalGuests - 2);
 
   // ── VARIAS HABITACIONES (solo al crear una reserva del hostel) ──
   // Titular, fechas, estado, canal y pago se cargan una vez; cada habitación tiene su tarjeta
   // con huéspedes, acompañantes y tarifa. Al guardar se crea una reserva por habitación.
   const fromQuote = Array.isArray(initialRooms) && initialRooms.length > 1 ? initialRooms : null;
-  const [multi, setMulti] = useState(!!fromQuote);
-  const [selRooms, setSelRooms] = useState(() => (fromQuote ? fromQuote.map((r) => r.room) : []));
+  // Estadía con cambio de habitación (desde Cotizar: initial.tramos = [{ room, checkIn, checkOut }]).
+  // Usa el mismo motor que varias habitaciones, con una tarjeta por tramo (clave '0', '1'…), pero es
+  // un solo huésped: fechas y habitaciones ya vienen elegidas, y se guarda un tramo por reserva.
+  const tramos = !initial?.id && Array.isArray(initial?.tramos) && initial.tramos.length > 1 ? initial.tramos : null;
+  const [multi, setMulti] = useState(!!fromQuote || !!tramos);
+  const [selRooms, setSelRooms] = useState(() => (tramos ? tramos.map((_, i) => String(i)) : fromQuote ? fromQuote.map((r) => r.room) : []));
   const [alloc, setAlloc] = useState(() => {
     // habitación → { guests, companions, rate, extra, paid }
     const a = {};
@@ -222,7 +227,7 @@ export function ResForm({
   const [titularRoom, setTitularRoom] = useState('');
   const [splitPay, setSplitPay] = useState(false);
   const multiOn = !initial?.id && isHostel && multi;
-  const isGroupNew = multiOn && selRooms.length > 1;
+  const isGroupNew = multiOn && !tramos && selRooms.length > 1;
   // auto: la tarifa de la tarjeta sigue al tarifario (se apaga al escribirla a mano)
   const blankAlloc = () => ({ guests: 1, companions: [], rate: '', extra: '', paid: '', auto: true });
   const setA = (id, changes) => setAlloc((a) => ({ ...a, [id]: { ...(a[id] || blankAlloc()), ...changes } }));
@@ -271,8 +276,26 @@ export function ResForm({
     if (!next.includes(titularRoom)) setTitularRoom('');
   };
   // Precio de cada habitación: su tarifa (o la general) y el extra por persona desde la 3ª
-  const roomPricing = (id) => {
+  // Datos de cada tarjeta: en un cambio de habitación, las personas son las mismas en todos los tramos
+  const allocOf = (id) => {
     const a = alloc[id] || blankAlloc();
+    return tramos ? { ...a, guests: f.totalGuests, companions: f.companions } : a;
+  };
+  const tramoOf = (id) => (tramos ? tramos[Number(id)] : { room: id, checkIn: f.checkIn, checkOut: f.checkOut });
+  const nightsOf = (id) => (tramos ? diffDays(tramoOf(id).checkIn, tramoOf(id).checkOut) : nights);
+  // Descuento de toda la estadía repartido entre los tramos: el monto fijo según lo que cuesta cada uno,
+  // las noches gratis desde la primera
+  const descuentoOf = (id) => {
+    const v = Number(f.pricing.discountValue) || 0;
+    if (!tramos || !['monto_fijo', 'noche_gratis'].includes(f.pricing.discountType)) return f.pricing.discountValue;
+    if (f.pricing.discountType === 'noche_gratis') {
+      const antes = selRooms.slice(0, selRooms.indexOf(id)).reduce((s, k) => s + nightsOf(k), 0);
+      return Math.min(nightsOf(id), Math.max(0, v - antes));
+    }
+    return splitPaid(v, selRooms.map((k) => (Number((alloc[k] || {}).rate) || 0) * nightsOf(k)))[selRooms.indexOf(id)];
+  };
+  const roomPricing = (id) => {
+    const a = allocOf(id);
     const rate = a.rate !== null && a.rate !== undefined ? a.rate : '';
     const count = Math.max(0, (a.guests || 1) - 2);
     // Regla de menores y adicionales: las últimas quedan bonificadas
@@ -280,6 +303,7 @@ export function ResForm({
     const bonus = Math.max(0, bonusOf(a.guests, kidsOf(a.companions)).total - (a.cobrados || 0));
     return {
       ...f.pricing,
+      discountValue: descuentoOf(id),
       ratePerNight: rate,
       additionals: Array.from({ length: count }, (_, i) => ({
         ratePerNight: Number(a.extra) || 0,
@@ -288,9 +312,11 @@ export function ResForm({
     };
   };
   const roomLate = f.lateCheckout ? Number(f.lateCost) || 0 : 0;
-  const roomTotal = (id) => calcStayTotal(roomPricing(id), nights, roomLate);
+  // En un cambio de habitación el late check-out es solo el del último día
+  const lateDe = (id) => (tramos && id !== selRooms[selRooms.length - 1] ? 0 : roomLate);
+  const roomTotal = (id) => calcStayTotal(roomPricing(id), nightsOf(id), lateDe(id));
   const groupTotal = multiOn ? selRooms.reduce((s, id) => s + roomTotal(id), 0) : 0;
-  const groupGuests = multiOn ? selRooms.reduce((s, id) => s + ((alloc[id] || {}).guests || 1), 0) : 0;
+  const groupGuests = multiOn ? selRooms.reduce((s, id) => s + (allocOf(id).guests || 1), 0) : 0;
   const groupPaidSplit = multiOn && splitPay ? selRooms.reduce((s, id) => s + (Number((alloc[id] || {}).paid) || 0), 0) : 0;
 
   // ── COTIZADOR (tarifario noche por noche) ──
@@ -309,8 +335,9 @@ export function ResForm({
 
   // Varias habitaciones: cada tarjeta con su tipo de habitación
   const roomQuote = (id) => {
-    const a = alloc[id] || blankAlloc();
-    return quoteRoom(id, f.checkIn, f.checkOut, a.guests, tarifas, kidsOf(a.companions));
+    const a = allocOf(id);
+    const t = tramoOf(id);
+    return quoteRoom(t.room, t.checkIn, t.checkOut, a.guests, tarifas, kidsOf(a.companions));
   };
   // La bonificación de la tarjeta sale sola de las personas y sus edades: acá solo cuentan tarifa y adicional
   const cardMatches = (a, q) =>
@@ -328,7 +355,7 @@ export function ResForm({
     if (!multiOn) return;
     const changes = {};
     selRooms.forEach((id) => {
-      const a = alloc[id] || blankAlloc();
+      const a = allocOf(id);
       if (a.auto === false) return;
       const q = roomQuote(id);
       if (!q || q.missing || cardMatches(a, q)) return;
@@ -341,7 +368,7 @@ export function ResForm({
         return n;
       });
     }
-  }, [multiOn, selRooms, alloc, f.checkIn, f.checkOut, tarifas]);
+  }, [multiOn, selRooms, alloc, f.checkIn, f.checkOut, tarifas, ...(tramos ? [f.totalGuests, f.companions] : [null, null])]);
 
   // Grupo al editar con fechas nuevas: ¿el tarifario da distinto en alguna habitación?
   const groupDatesChanged = inGroup && (f.checkIn !== initial.checkIn || f.checkOut !== initial.checkOut);
@@ -398,12 +425,39 @@ export function ResForm({
     .filter((m) => (requoted && requoted[m.id]) || (m.id === initial?.id && requotePrev))
     .map((m) => m.room);
 
+  // ── CAMBIO DE HABITACIÓN AL EDITAR: este es un tramo de una estadía más larga ──
+  const estadia = useMemo(() => (initial?.id && initial.estadiaId ? estadiaOf(allRes, initial).filter((m) => m.status !== 'cancelada' || m.id === initial.id) : []), [allRes, initial?.id, initial?.estadiaId]);
+  const enEstadia = estadia.length > 1;
+  // Si cambia el día de la mudanza, el tramo de al lado se corre con él (si le queda al menos una noche y está libre)
+  const vecinos = [];
+  if (enEstadia && f.checkIn && f.checkOut) {
+    const i = estadia.findIndex((m) => m.id === initial.id);
+    const correr = (m, cambio) => {
+      if (!m) return;
+      const n = { ...m, ...cambio };
+      const noches = diffDays(n.checkIn, n.checkOut);
+      const choca = noches > 0 && findConflicts(allRes, m.propertyId, m.room, n.checkIn, n.checkOut, m.id).some((c) => c.id !== initial.id);
+      if (noches > 0) {
+        const q0 = quoteRoom(m.room, m.checkIn, m.checkOut, m.totalGuests, tarifas, kidsOf(m.companions));
+        const q1 = quoteRoom(m.room, n.checkIn, n.checkOut, m.totalGuests, tarifas, kidsOf(m.companions));
+        // Seguía al tarifario: se cotiza de nuevo; si tenía una tarifa a mano, se respeta
+        if (q0 && !q0.missing && q1 && !q1.missing && pricingMatches(m.pricing, q0)) n.pricing = applyQuote(m.pricing, q1, m.totalGuests);
+        n.totalAmount = calcStayTotal(n.pricing, noches, lateCostOf(m));
+      }
+      vecinos.push({ m, n, ok: noches > 0 && !choca });
+    };
+    if (f.checkIn !== initial.checkIn && estadia[i - 1]?.checkOut === initial.checkIn) correr(estadia[i - 1], { checkOut: f.checkIn });
+    if (f.checkOut !== initial.checkOut && estadia[i + 1]?.checkIn === initial.checkOut) correr(estadia[i + 1], { checkIn: f.checkOut });
+  }
+
   // En el hostel, sin habitación elegida no hay con qué comparar: no se avisa conflicto
   const conflicts = multiOn
-    ? selRooms.flatMap((id) => findConflicts(allRes, f.propertyId, id, f.checkIn, f.checkOut, null))
+    ? selRooms.flatMap((id) => findConflicts(allRes, f.propertyId, tramoOf(id).room, tramoOf(id).checkIn, tramoOf(id).checkOut, null))
     : isHostel && !f.room
     ? []
-    : findConflicts(allRes, f.propertyId, f.room || '', f.checkIn, f.checkOut, initial?.id);
+    : findConflicts(allRes, f.propertyId, f.room || '', f.checkIn, f.checkOut, initial?.id)
+        // El tramo de al lado de la misma estadía se acomoda al guardar
+        .filter((c) => !vecinos.some((v) => v.m.id === c.id && v.ok));
   // Habitación cerrada (mantenimiento, uso propio…): a diferencia de un empalme, no se puede forzar
   const cerradas = conflicts.filter((c) => c.cerrada);
   const [confModal, setConfModal] = useState(null);
@@ -531,6 +585,31 @@ export function ResForm({
 
   // Arma una reserva por habitación (la del titular primero). Con una sola, es una reserva común.
   const buildRooms = () => {
+    // Cambio de habitación: una reserva por tramo, en orden, unidas por estadiaId
+    if (tramos) {
+      const { tramos: _, ...base } = f;
+      const pagos = pagoEnOrden(f.paid, selRooms.map(roomTotal));
+      const eid = newGroupId();
+      return selRooms.map((id, i) => {
+        const t = tramoOf(id);
+        const ultimo = i === selRooms.length - 1;
+        return {
+          ...base,
+          room: t.room,
+          checkIn: t.checkIn,
+          checkOut: t.checkOut,
+          // Ya está en el hostel: solo entra en el tramo que corre; los que siguen quedan por llegar
+          status: f.status === 'hospedado' && i > 0 && t.checkIn > fmt(nowMerida()) ? 'por_llegar' : f.status,
+          pricing: roomPricing(id),
+          totalAmount: roomTotal(id),
+          paid: pagos[i],
+          lateCheckout: ultimo ? f.lateCheckout : '',
+          lateCost: ultimo ? f.lateCost : '',
+          ...(i > 0 && f.horaLlegada !== undefined ? { horaLlegada: '' } : {}),
+          estadiaId: eid,
+        };
+      });
+    }
     // "none" = quien reserva no se aloja: ninguna habitación es la del titular
     const tr = titularRoom === 'none' ? '' : titularRoom;
     const ordered = [tr, ...selRooms.filter((x) => x !== tr)].filter(Boolean);
@@ -608,11 +687,11 @@ export function ResForm({
         return r === '' || r === null || r === undefined;
       });
       if (sinTarifa.length) {
-        setValErr(`Falta la tarifa/noche de ${sinTarifa.join(', ')}.`);
+        setValErr(`Falta la tarifa/noche de ${sinTarifa.map((id) => tramoOf(id).room).join(', ')}.`);
         return;
       }
       if (!splitPay && !freeStay && (f.paid === '' || f.paid === null)) {
-        setValErr('Falta cuánto pagó el grupo (si todavía nada, poné 0).');
+        setValErr(`Falta cuánto pagó${tramos ? '' : ' el grupo'} (si todavía nada, poné 0).`);
         return;
       }
     } else {
@@ -659,7 +738,36 @@ export function ResForm({
         return;
       }
     }
+    if (enEstadia) {
+      // Es el mismo huésped en todos los tramos: sus datos, acompañantes, canal y factura van juntos, sin preguntar
+      const campos = [...PERSON_FIELDS, 'source', 'requiresInvoice', 'company'].filter((k) => changedFields(f, initial, [k]).length);
+      const comp = JSON.stringify(f.companions) !== JSON.stringify(initial.companions || []);
+      const copia = (m) => {
+        const n = { ...m };
+        campos.forEach((k) => (n[k] = f[k]));
+        if (comp && m.totalGuests === f.totalGuests) n.companions = f.companions;
+        return n;
+      };
+      const cancela = f.status === 'cancelada' && initial.status !== 'cancelada';
+      if (cancela || vecinos.length) {
+        setEstAsk({ cancela, copia });
+        return;
+      }
+      guardarEstadia(copia, []);
+      return;
+    }
     proceed(f);
+  };
+
+  // Guarda este tramo y, si algo cambió en los otros, también
+  const [estAsk, setEstAsk] = useState(null); // { cancela, copia }: ¿toda la estadía o solo este tramo?
+  const guardarEstadia = (copia, otros) => {
+    const also = estadia
+      .filter((m) => m.id !== initial.id)
+      .map((m) => copia(otros.find((o) => o.id === m.id) || m))
+      .filter((n) => JSON.stringify(n) !== JSON.stringify(estadia.find((m) => m.id === n.id)));
+    setEstAsk(null);
+    proceed(f, also.length ? { also } : undefined);
   };
 
   // "Todo el grupo": arma cómo quedan esta habitación y las otras con los cambios
@@ -960,7 +1068,7 @@ export function ResForm({
   }, [isNew, bkMonto, f.source, f.paymentMethod, f.totalAmount, f.paid]);
   const picking = !f.checkOut; // entrada tocada, falta la salida: lo de abajo queda atenuado
   const roomsDone =
-    nights > 0 && (!isHostel || (multiOn ? selRooms.length > 1 && !!titularRoom : !!f.room));
+    nights > 0 && (!isHostel || (tramos ? true : multiOn ? selRooms.length > 1 && !!titularRoom : !!f.room));
   const target = roomsDone ? (f.status && f.source ? 3 : 2) : 1;
   const [stage, setStage] = useState(() => (isNew ? target : 3));
   const [glowStep, setGlowStep] = useState(''); // paso recién aparecido: entra con resaltado de una vez
@@ -1014,11 +1122,11 @@ export function ResForm({
   const paidOk = multiOn && splitPay ? true : (f.paid !== '' && f.paid !== null) || freeStay;
   const cobroDone = ratesOk && paidOk && !(lateOpen && !f.lateCheckout);
   const showPersonas = personasFijas ? f.companions.length > 0 : multiOn ? selRooms.length > 0 : ((!isHostel || selRoom) && maxG > 1) || f.companions.length > 0;
-  const personasDone = multiOn || f.companions.every((c) => (c.name || '').trim());
+  const personasDone = (multiOn && !tramos) || f.companions.every((c) => (c.name || '').trim());
   // Números de los pasos (sin habitación fuera del hostel, sin Personas si no corresponde)
   const nums = {};
   let k = 0;
-  (soloDatos ? ['huesped', showPersonas && 'personas'] : ['fechas', isHostel && 'hab', 'canal', 'huesped', showPersonas && 'personas', 'cobro', 'extras'])
+  (soloDatos ? ['huesped', showPersonas && 'personas'] : ['fechas', isHostel && !tramos && 'hab', 'canal', 'huesped', showPersonas && 'personas', 'cobro', 'extras'])
     .filter(Boolean)
     .forEach((id) => (nums[id] = ++k));
 
@@ -1160,7 +1268,7 @@ export function ResForm({
       )}
 
       {/* Contame la reserva: texto libre (pegado, escrito o dictado) → completa el formulario */}
-      {contame && isNew && !soloDatos && !ctOpen && (
+      {contame && isNew && !tramos && !soloDatos && !ctOpen && (
         <button
           type="button"
           className="tap qt-in"
@@ -1345,7 +1453,27 @@ export function ResForm({
         </section>
       )}
 
-      {!soloDatos && (<>
+      {/* 1 · Estadía con cambio de habitación: ya viene armada desde Cotizar */}
+      {tramos && (
+        <Step num={nums.fechas} title="Estadía" done boxRef={roomRef}>
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--acc)', marginBottom: 10 }}>
+            {tramoFechas(f.checkIn, f.checkOut)} · {nights} noches
+          </div>
+          <TramosLista tramos={tramos} />
+          <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 10, lineHeight: 1.45 }}>
+            El día del cambio dejan la habitación a las 11 y entran a la otra a las 2 pm, o antes si está lista.
+          </div>
+        </Step>
+      )}
+      {enEstadia && !soloDatos && (
+        <div style={{ marginBottom: 12, padding: '11px 13px', borderRadius: 'var(--r-item)', background: 'var(--c-F5F3FF)', color: 'var(--c-5B21B6)', fontSize: 13, lineHeight: 1.45 }}>
+          <b>{ic('shuffle', 14)}Estadía con cambio de habitación: {rutaText(estadia)}</b>
+          <div style={{ color: 'var(--ink-2)', marginTop: 3 }}>
+            Estás editando {initial.room}, {tramoFechas(initial.checkIn, initial.checkOut)}. Los datos del huésped cambian en toda la estadía.
+          </div>
+        </div>
+      )}
+      {!soloDatos && !tramos && (<>
       {/* 1 · Fechas */}
       <Step num={nums.fechas} title="Fechas" done={nights > 0}>
       <RangeCalendar
@@ -1459,7 +1587,7 @@ export function ResForm({
         style={{ opacity: picking ? 0.4 : 1, pointerEvents: picking ? 'none' : 'auto', transition: 'opacity .2s' }}
       >
       {/* 2 · Habitación (o varias) */}
-      {isHostel && !soloDatos && (
+      {isHostel && !soloDatos && !tramos && (
         <Step num={nums.hab} title={multiOn ? 'Habitaciones' : 'Habitación'} done={roomsDone} boxRef={roomRef}>
           {multiOn && (
             <div style={{ fontSize: 12, color: 'var(--mut)', margin: '-6px 0 8px' }}>Tocá todas las del grupo.</div>
@@ -2009,8 +2137,8 @@ export function ResForm({
 
       {/* 5 · Personas: cuántos son y acompañantes (en grupo, una tarjeta por habitación) */}
       {showPersonas && (
-      <Step num={nums.personas} title={multiOn ? 'Personas por habitación' : 'Personas'} done={personasDone}>
-      {multiOn && selRooms.length > 0 && (
+      <Step num={nums.personas} title={multiOn && !tramos ? 'Personas por habitación' : 'Personas'} done={personasDone}>
+      {multiOn && !tramos && selRooms.length > 0 && (
         <RoomCards
           rooms={selRooms}
           titularName={f.guestName}
@@ -2026,7 +2154,7 @@ export function ResForm({
         />
       )}
 
-      {!personasFijas && !multiOn && (!isHostel || selRoom) && maxG > 1 && (
+      {!personasFijas && (!multiOn || tramos) && (!isHostel || selRoom) && maxG > 1 && (
         <div style={{ marginBottom: 14 }}>
           <label
             style={{
@@ -2068,7 +2196,7 @@ export function ResForm({
         </div>
       )}
 
-      {!multiOn && f.companions.length > 0 && (
+      {(!multiOn || tramos) && f.companions.length > 0 && (
         <div style={{ marginBottom: 14 }}>
           <label
             style={{
@@ -2205,6 +2333,8 @@ export function ResForm({
           <div style={{ fontSize: 11, color: 'var(--mut)', marginTop: 8 }}>
             {isGroupNew
               ? 'Se aplica a todas las habitaciones; el costo es por habitación y se suma a cada una.'
+              : tramos
+              ? 'Es para el último día. El costo se suma solo al Total a cobrar.'
               : 'El costo se suma solo al Total a cobrar.'}
           </div>
         </div>
@@ -2218,6 +2348,10 @@ export function ResForm({
           </div>
         )}
         <fieldset disabled={!canPrice} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: canPrice ? 1 : 0.6 }}>
+        {tramos && selRooms.map((id) => (
+          <TramoPrecio key={id} tramo={tramoOf(id)} a={allocOf(id)} q={roomQuote(id)} match={cardMatches(allocOf(id), roomQuote(id))}
+            total={roomTotal(id)} setA={(c) => setA(id, c)} canPrice={canPrice} />
+        ))}
         {/* Con varias habitaciones la tarifa va en cada tarjeta (pueden ser de distinto tipo) */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10 }}>
           {!multiOn && <Inp
@@ -2287,7 +2421,7 @@ export function ResForm({
         )}
 
         {/* En Booking no se repite: la bonificación se quita en "¿En Booking figura otro monto?" (pedido de Gian) */}
-        {addlCount > 0 && !adicEnBooking && (
+        {addlCount > 0 && !adicEnBooking && !tramos && (
           <div style={{ marginTop: 8, borderTop: '1px dashed var(--line)', paddingTop: 8 }}>
             <div
               style={{
@@ -3054,6 +3188,50 @@ export function ResForm({
         );
       })()}</AnimatePresence>
 
+      <AnimatePresence>{estAsk && (() => {
+        const btn = { width: '100%', padding: '12px', border: 'none', borderRadius: 'var(--r-field)', fontFamily: 'inherit', fontWeight: 700, fontSize: 14.5, cursor: 'pointer' };
+        const otros = estadia.filter((m) => m.id !== initial.id);
+        const puede = vecinos.every((v) => v.ok);
+        const noche = (v) => `${v.m.room}: ${tramoFechas(v.n.checkIn, v.n.checkOut)} (${currency(v.n.totalAmount)})`;
+        return (
+          <Backdrop key="estAsk" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+            <PopCard style={{ background: 'var(--card)', borderRadius: 22, maxWidth: 370, width: '100%', boxShadow: '0 24px 64px rgba(0,0,0,.25)', padding: '22px 22px 16px', textAlign: 'center', boxSizing: 'border-box' }}>
+              <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--c-F5F3FF)', color: 'var(--c-6D28D9)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                <Icon name="shuffle" size={23} />
+              </div>
+              <div style={{ fontSize: 17, fontWeight: 'var(--w-title)', color: 'var(--ink)', marginBottom: 6 }}>
+                {estAsk.cancela ? '¿Cancelar toda la estadía?' : puede ? '¿Ajustar también la otra habitación?' : 'La otra habitación no se puede ajustar'}
+              </div>
+              <p style={{ fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.45, margin: '0 0 16px' }}>
+                {estAsk.cancela
+                  ? `${f.guestName || 'El huésped'} tiene un cambio de habitación: ${rutaText(estadia)}.`
+                  : puede
+                  ? `Para que la estadía siga sin huecos, queda ${listY(vecinos.map(noche))}.`
+                  : `Con estas fechas, ${listY(vecinos.filter((v) => !v.ok).map((v) => v.m.room))} se queda sin noches o choca con otra reserva. Revisala aparte.`}
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {estAsk.cancela ? (
+                  <button type="button" style={{ ...btn, background: 'var(--red)', color: '#fff' }}
+                    onClick={() => guardarEstadia(estAsk.copia, otros.filter((m) => m.status !== 'finalizada').map((m) => ({ ...m, status: 'cancelada' })))}>
+                    Cancelar toda la estadía
+                  </button>
+                ) : puede ? (
+                  <button type="button" style={{ ...btn, background: 'var(--acc)', color: '#fff' }} onClick={() => guardarEstadia(estAsk.copia, vecinos.map((v) => v.n))}>
+                    Sí, ajustar las dos
+                  </button>
+                ) : null}
+                <button type="button" style={{ ...btn, background: 'var(--fill)', color: 'var(--ink)' }} onClick={() => guardarEstadia(estAsk.copia, [])}>
+                  Solo {initial.room}, {tramoFechas(f.checkIn, f.checkOut)}
+                </button>
+                <button type="button" style={{ ...btn, background: 'none', color: 'var(--mut)', fontWeight: 600 }} onClick={() => setEstAsk(null)}>
+                  Volver al formulario
+                </button>
+              </div>
+            </PopCard>
+          </Backdrop>
+        );
+      })()}</AnimatePresence>
+
       <AnimatePresence>{pastAsk && (() => {
         const t = pastStartText(f.checkIn);
         const btn = {
@@ -3406,6 +3584,66 @@ function ReadBox({ label, value }) {
       >
         {value}
       </div>
+    </div>
+  );
+}
+
+// ── CAMBIO DE HABITACIÓN ──────────────────────────────────────────────────────
+// Los tramos en orden, con una línea que los une: se lee de arriba abajo como el recorrido del huésped
+function TramosLista({ tramos }) {
+  return (
+    <div data-tramos>
+      {tramos.map((t, i) => {
+        const n = diffDays(t.checkIn, t.checkOut);
+        return (
+          <div key={i} style={{ display: 'flex', alignItems: 'stretch', gap: 11 }}>
+            <div style={{ width: 38, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <span style={{ width: 38, height: 30, borderRadius: 10, background: 'var(--c-F5F3FF)', color: 'var(--c-6D28D9)', fontWeight: 800, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{t.room}</span>
+              {i < tramos.length - 1 && <span style={{ flex: 1, width: 2, minHeight: 10, background: 'var(--c-DDD6FE)' }} />}
+            </div>
+            <div style={{ paddingTop: 5, paddingBottom: i < tramos.length - 1 ? 12 : 0, fontSize: 14, color: 'var(--ink)', lineHeight: 1.4 }}>
+              <b>{tramoFechas(t.checkIn, t.checkOut)}</b>
+              <span style={{ color: 'var(--mut)' }}> · {n === 1 ? '1 noche' : `${n} noches`}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+// Precio de un tramo: el total a la vista; "Cambiar tarifa" abre los campos
+function TramoPrecio({ tramo, a, q, match, total, setA, canPrice }) {
+  const [open, setOpen] = useState(false);
+  const n = diffDays(tramo.checkIn, tramo.checkOut);
+  const ver = open || a.rate === '' || a.auto === false;
+  const campo = (label, k) => (
+    <Inp label={label} type="number" value={a[k]} onChange={(e) => setA({ [k]: e.target.value === '' ? '' : Number(e.target.value), auto: false })} />
+  );
+  return (
+    <div data-tramo-precio style={{ background: 'var(--inset)', borderRadius: 'var(--r-item)', padding: '11px 13px', marginBottom: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
+        <div style={{ fontSize: 14, color: 'var(--ink)' }}>
+          <b>{tramo.room}</b> <span style={{ color: 'var(--ink-2)', fontSize: 13 }}>· {tramoFechas(tramo.checkIn, tramo.checkOut)}</span>
+        </div>
+        <b style={{ fontSize: 15, color: 'var(--ink)', whiteSpace: 'nowrap' }}>{currency(total)}</b>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 2 }}>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+          {n === 1 ? '1 noche' : `${n} noches`}{a.rate !== '' ? ` × ${money(a.rate)}${match && q.varied ? ' en promedio' : ''}` : ''}
+        </span>
+        {canPrice && !ver && (
+          <button type="button" onClick={() => setOpen(true)} style={{ background: 'none', border: 'none', padding: '8px 0', margin: '-8px 0', color: 'var(--acc)', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cambiar tarifa</button>
+        )}
+      </div>
+      {canPrice && ver && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: a.guests > 2 ? '1fr 1fr' : '1fr', gap: 10 }}>
+            {campo('Tarifa/noche $', 'rate')}
+            {a.guests > 2 && campo('Persona extra $', 'extra')}
+          </div>
+          {q && <QuoteInfo q={q} matches={match} onUse={() => setA({ auto: true, cobrados: 0 })} />}
+        </div>
+      )}
     </div>
   );
 }

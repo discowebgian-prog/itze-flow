@@ -23,6 +23,7 @@ import {
   oneDay,
 } from '../lib/availability';
 import { quoteMessageEn } from '../lib/guestMessages';
+import { huecosDe, tramosDe, rutaText, cambioHuesped } from '../lib/estadia';
 
 // ── COTIZAR (sin crear reserva) ───────────────────────────────────────────────
 // Se arma paso a paso: fechas → personas → en qué habitación va cada uno → cotización
@@ -57,7 +58,7 @@ export const HOSTEL_CAPACITY = ROOMS.reduce((s, r) => s + r.maxGuests, 0);
 
 // Texto para WhatsApp: termina en los precios (la charla sigue según venga)
 // items con nightsLabel (cambio de habitación): "• Habitación con … (3 personas), las noches del vie 27 y sáb 28 de nov: $X"
-export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo = null }) {
+export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo = null, cambio = null }) {
   const n = diffDays(checkIn, checkOut);
   // Sin saludo: es un insert en una charla que ya empezó
   const lines = [`Para ${personas(guests)}, ${entradaSalida(checkIn, checkOut)} (${noches(n)}):`];
@@ -78,6 +79,7 @@ export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo
   );
   const gratis = sinCargoText(sinCargo || {});
   if (gratis) lines.push(`Incluye ${gratis}.`);
+  if (cambio) lines.push(cambioHuesped(cambio));
   if (items.length > 1 || guests > 1) {
     lines.push(`Total: ${msgMoney(total)}${guests > 1 ? ` (${msgMoney(total / guests)} por persona)` : ''}`);
     lines.push(`Promedio por persona por noche: ${msgMoney(total / guests / n)}`);
@@ -153,6 +155,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   // Solo importa (y se pregunta) si cada uno quiere su cama
   const sofa = share === false ? sofaResp : null;
   const [dist, setDist] = useState({}); // habitación → personas
+  const [covers, setCovers] = useState({}); // habitación ocupada algunas noches → { primera noche del hueco: habitación donde duermen }
   const [openRoom, setOpenRoom] = useState(''); // habitación con el selector desplegado
   const [copied, setCopied] = useState(false);
   // Idioma del mensaje para WhatsApp (en Cotizar todavía no sabemos la nacionalidad)
@@ -188,10 +191,16 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   }));
   const freeRooms = rooms.filter((r) => r.free);
   const busyRooms = rooms.filter((r) => !r.free);
+  // Ocupadas solo algunas noches: van debajo de las libres (así no hace falta mudarse), la que más noches tiene primero
+  const parciales = busyRooms.filter((r) => r.busyNights.length < n).sort((a, b) => a.busyNights.length - b.busyNights.length);
+  const ocupadasSiempre = busyRooms.filter((r) => r.busyNights.length === n);
   const freeCap = freeRooms.reduce((s, r) => s + r.maxGuests, 0);
   const full = n > 0 && freeCap === 0;
   const esosDias = n === 1 ? 'Ese día' : 'Esos días';
   const short = n > 0 && guests > freeCap; // no entran todos sin mudarse
+  // Alguna noche no entran ni mudándose (el hostel está completo o no alcanza el lugar)
+  const capNoche = (d) => ROOMS.reduce((s, r) => s + ((av.busy[r.id] || []).includes(d) ? 0 : r.maxGuests), 0);
+  const sinLugar = n > 0 && guests > 0 && av.nights.some((d) => capNoche(d) < guests);
   // ¿Se puede con cambio de habitación? (habitaciones fijas + las personas que se mudan)
   const plan = useMemo(() => (short ? stayPlan(av, guests) : null), [short, av, guests]);
   const planActive = planOn && !!plan;
@@ -215,18 +224,35 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
     lineHeight: 1.4,
   };
 
-  // Si una habitación elegida quedó ocupada con las fechas nuevas, sale de la distribución
+  // Si una habitación elegida quedó ocupada todas las noches con las fechas nuevas, sale de la distribución.
+  // Las ocupadas solo algunas noches se pueden elegir: se pregunta dónde duermen esas noches (Gian, 1 ene 2027).
   const distFree = {};
   Object.keys(dist).forEach((id) => {
-    if (dist[id] > 0 && freeRooms.some((r) => r.id === id)) distFree[id] = dist[id];
+    if (dist[id] > 0 && n > 0 && (av.busy[id] || []).length < n) distFree[id] = dist[id];
   });
   const placed = Object.values(distFree).reduce((s, v) => s + v, 0);
   const left = guests - placed;
 
+  // Habitaciones ocupadas algunas noches que se eligieron: sus huecos y con qué se completan
+  const usos = []; // { room, night } ya tomadas por otra parte de esta cotización
+  const usada = (room, d) => !!distFree[room] && !(av.busy[room] || []).includes(d) ? true : usos.some((u) => u.room === room && u.night === d);
+  const huecos = {};
+  ROOMS.filter((r) => distFree[r.id] && (av.busy[r.id] || []).length).forEach((r) => {
+    const hs = huecosDe(av, r.id, distFree[r.id], usada);
+    huecos[r.id] = hs;
+    hs.forEach((h) => {
+      const c = (covers[r.id] || {})[h.key];
+      if (h.options.includes(c)) h.nights.forEach((night) => usos.push({ room: c, night }));
+    });
+  });
+  const tramosRoom = (id) => tramosDe(av, id, huecos[id], covers[id] || {});
+  const sinResolver = Object.keys(huecos).flatMap((id) => huecos[id].filter((h) => !h.options.includes((covers[id] || {})[h.key])));
+  const conCambio = Object.keys(huecos);
+
   const mkItem = (room, g, ci, co, nightsLabel = '', k = null) => {
     const t = roomTypeOf(room);
     const q = t ? quoteStay(ci, co, t.id, g, tarifas, k) : null;
-    return { key: room + ci, room, desc: ROOM_DESC[room] || room, guests: g, kids: k, q, total: q && !q.missing ? q.total : null, from: ci, to: co, nightsLabel };
+    return { key: room + ci + g, room, desc: ROOM_DESC[room] || room, guests: g, kids: k, q, total: q && !q.missing ? q.total : null, from: ci, to: co, nightsLabel };
   };
   // Menores repartidos entre las habitaciones (con cambio de habitación, los que se mudan van en cada tramo)
   const distRooms = ROOMS.filter((r) => distFree[r.id]);
@@ -238,10 +264,14 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
         ...plan.fixed.map((f, i) => mkItem(f.room, f.guests, checkIn, checkOut, '', kidsFixed[i])),
         ...plan.segs.map((sg) => mkItem(sg.room, plan.moving, sg.from, sg.to, nightsText(sg.nights), kidsFixed[plan.fixed.length])),
       ]
-    : distRooms.map((r, i) => mkItem(r.id, distFree[r.id], checkIn, checkOut, '', kidsFixed[i]));
+    : distRooms.flatMap((r, i) =>
+        huecos[r.id]
+          ? tramosRoom(r.id).map((t, j) => ({ ...mkItem(t.room, distFree[r.id], t.checkIn, t.checkOut, nightsText(t.nights), kidsFixed[i]), sigue: j > 0 }))
+          : [mkItem(r.id, distFree[r.id], checkIn, checkOut, '', kidsFixed[i])]
+      );
   // Personas sin cargo, menores y adicionales (los que se mudan cuentan una vez)
   const sinCargo = items
-    .filter((it, i) => !(planActive && i > plan.fixed.length))
+    .filter((it, i) => !(planActive && i > plan.fixed.length) && !it.sigue)
     .reduce(
       (s, it) =>
         it.q && !it.q.missing
@@ -251,17 +281,17 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
     );
   const missingPrice = items.some((it) => it.total === null);
   const total = items.reduce((s, it) => s + (it.total || 0), 0);
-  const done = n > 0 && (planActive || left === 0) && items.length > 0 && !missingPrice;
+  const done = n > 0 && (planActive || (left === 0 && !sinResolver.length)) && items.length > 0 && !missingPrice;
 
   // Hasta dónde va la cotización (Equipo: para los dueños). Empieza al elegir las fechas.
   const menores = chicos;
   const pasoKey = onPaso && n > 0 && !picking
     ? JSON.stringify({
-        paso: done ? 'lista' : full || (short && !planActive) ? 'lugar' : !guests || (!personasOk && !planActive) ? 'personas' : planActive || left === 0 ? 'precio' : 'habitaciones',
+        paso: done ? 'lista' : (full || short) && !planActive && !(personasOk && !sinLugar) ? 'lugar' : !guests || (!personasOk && !planActive) ? 'personas' : planActive || left === 0 ? 'precio' : 'habitaciones',
         checkIn,
         checkOut,
         detail: guests
-          ? personas(guests) + (menores ? ` (${menores === 1 ? '1 menor' : menores + ' menores'})` : '') + (planActive ? ' · con cambio de habitación' : '')
+          ? personas(guests) + (menores ? ` (${menores === 1 ? '1 menor' : menores + ' menores'})` : '') + (planActive || conCambio.length ? ' · con cambio de habitación' : '')
           : '',
         rooms: done ? listY([...new Set(items.map((it) => it.room))]) : null,
         total: done ? total : null,
@@ -272,7 +302,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
   }, [pasoKey]);
 
   // Deslizamientos del recorrido guiado
-  const allPlaced = n > 0 && guests > 0 && !planActive && left === 0 && items.length > 0;
+  const allPlaced = n > 0 && guests > 0 && !planActive && left === 0 && !sinResolver.length && items.length > 0;
   // Al elegir fechas: que Personas (recién aparecida) se vea entera
   useEffect(() => {
     if (!glowKey) return;
@@ -299,28 +329,26 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
     return () => clearTimeout(t);
   }, [planActive]);
 
-  // Para la reserva: una o varias (con cambio de habitación, una tras otra con los mismos datos del huésped)
+  // Para la reserva. Cada parte con cambio de habitación es una sola reserva con sus tramos (un formulario).
+  // Las que se quedan en la misma van primero, juntas; si hay de las dos, se abre un formulario tras otro.
+  const partes = planActive
+    ? [
+        ...plan.fixed.map((p, i) => ({ room: p.room, guests: p.guests, kids: kidsFixed[i] })),
+        { guests: plan.moving, kids: kidsFixed[plan.fixed.length], tramos: plan.segs.map((sg) => ({ room: sg.room, checkIn: sg.from, checkOut: sg.to })) },
+      ]
+    : distRooms.map((r, i) => ({ room: r.id, guests: distFree[r.id], kids: kidsFixed[i], tramos: huecos[r.id] ? tramosRoom(r.id).map(({ room, checkIn: a, checkOut: b }) => ({ room, checkIn: a, checkOut: b })) : null }));
+  const mudanzas = partes.filter((p) => p.tramos);
   const reserveQueue = () => {
-    if (!planActive) {
-      return [
-        {
-          initial: { propertyId: 'hostel', checkIn, checkOut, room: items[0].room, totalGuests: items[0].guests, companions: companionsWithKids(items[0].guests, items[0].kids) },
-          rooms: items.length > 1 ? items.map((it) => ({ room: it.room, guests: it.guests, companions: companionsWithKids(it.guests, it.kids) })) : null,
-        },
-      ];
-    }
-    const notes = `🔀 Cambio de habitación: ${planText(plan, guests)}.`;
+    const quietas = partes.filter((p) => !p.tramos);
+    const ini = (p) => ({ propertyId: 'hostel', checkIn, checkOut, room: p.room, totalGuests: p.guests, companions: companionsWithKids(p.guests, p.kids) });
     const q = [];
-    if (plan.fixed.length)
+    if (quietas.length)
       q.push({
-        initial: { propertyId: 'hostel', checkIn, checkOut, room: plan.fixed[0].room, totalGuests: plan.fixed[0].guests, companions: companionsWithKids(plan.fixed[0].guests, kidsFixed[0]), notes },
-        rooms: plan.fixed.length > 1 ? plan.fixed.map((f, i) => ({ ...f, companions: companionsWithKids(f.guests, kidsFixed[i]) })) : null,
+        initial: ini(quietas[0]),
+        rooms: quietas.length > 1 ? quietas.map((p) => ({ room: p.room, guests: p.guests, companions: companionsWithKids(p.guests, p.kids) })) : null,
       });
-    plan.segs.forEach((sg) =>
-      q.push({
-        initial: { propertyId: 'hostel', checkIn: sg.from, checkOut: sg.to, room: sg.room, totalGuests: plan.moving, companions: companionsWithKids(plan.moving, kidsFixed[plan.fixed.length]), notes },
-        rooms: null,
-      })
+    mudanzas.forEach((p) =>
+      q.push({ initial: { ...ini(p), room: p.tramos[0].room, tramos: p.tramos }, rooms: null })
     );
     return q;
   };
@@ -396,7 +424,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
       noAlcanza = `${share ? 'Compartiendo cama' : 'Con cada uno en su cama'}${sofa === false ? ' y sin usar el sofá cama' : ''} no alcanzan las habitaciones libres.`;
     }
   }
-  const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total, sinCargo }) : '';
+  const msg = done ? (lang === 'en' ? quoteMessageEn : quoteMessage)({ checkIn, checkOut, guests, items, total, sinCargo, cambio: mudanzas.length === 1 ? mudanzas[0].tramos : null }) : '';
   const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
   const setRoomGuests = (id, g) => {
@@ -476,7 +504,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             key={'personas' + glowKey}
             num={2}
             title="Personas"
-            done={guests > 0 && ((personasOk && !short) || planActive)}
+            done={guests > 0 && ((personasOk && !sinLugar) || planActive)}
             glow={glowKey > 0}
             boxRef={personasRef}
           >
@@ -497,7 +525,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             <div style={{ display: 'grid', alignItems: 'center', justifyItems: 'start' }}>
               <div aria-hidden={!!guests} style={{ gridArea: '1 / 1', pointerEvents: 'none', fontSize: 12.5, color: 'var(--mut)', opacity: guests ? 0 : 1, transition: 'opacity .2s' }}>Tocá + para elegir</div>
               {(() => {
-                const ver = guests > 0 && !personasOk && !full && !planActive;
+                const ver = guests > 0 && !personasOk && !sinLugar && !planActive;
                 return (
                   <button
                     type="button"
@@ -528,11 +556,12 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             </div>
           </div>
           {full ? (
-            <div className="pop-in" style={warnBox}>{noRoomText(av, checkIn, checkOut, guests)}</div>
+            <div className="pop-in" style={warnBox}>{noRoomText(av, checkIn, checkOut, guests)}{guests > 0 && !sinLugar && !planActive && !personasOk ? ' Si preferís elegir vos las habitaciones, tocá Listo.' : ''}</div>
           ) : guests > freeCap ? (
             <div className="pop-in" style={warnBox}>
               {esosDias} solo nos queda lugar para {personas(freeCap)}. {busyText(av, busyRooms.map((r) => r.id))}
               {plan ? ` Pero ${planText(plan, guests)}.` : ''}
+              {!sinLugar && !planActive && !personasOk ? ' Si preferís elegir vos las habitaciones, tocá Listo.' : ''}
             </div>
           ) : (
             <div style={{ marginTop: 6, fontSize: 12, color: 'var(--mut)' }}>
@@ -641,15 +670,15 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
           {planActive && (
             <Step num={3} title="Con cambio de habitación" done boxRef={planRef}>
             <div style={{ fontSize: 13, color: 'var(--c-5B21B6)', background: 'var(--c-F5F3FF)', borderRadius: 'var(--r-field)', padding: '10px 12px', lineHeight: 1.4 }}>
-              {ic('shuffle', 14)}Cotizando con cambio de habitación. Al reservar se cargan una tras otra, con los mismos datos del huésped.
+              {ic('shuffle', 14)}Cotizando con cambio de habitación: {rutaText(partes[partes.length - 1].tramos)}.
             </div>
             </Step>
           )}
 
-          {guests > 0 && personasOk && !full && !planActive && (
+          {guests > 0 && personasOk && !sinLugar && !planActive && (
           <>
           {/* 3 · Distribución */}
-          <Step num={3} title="¿Qué habitación/es prefieren?" done={left === 0}>
+          <Step num={3} title="¿Qué habitación/es prefieren?" done={left === 0 && !sinResolver.length}>
           {/* ¿Comparten cama? cambia la sugerencia (amigos o compañeros de trabajo suelen querer cada uno la suya) */}
           {guests >= 2 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -727,7 +756,9 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                 color: left === 0 ? 'var(--c-047857)' : left > 0 ? 'var(--c-B45309)' : 'var(--c-B91C1C)',
               }}
             >
-              {left === 0
+              {left === 0 && sinResolver.length
+                ? <span style={{ color: 'var(--c-B45309)' }}>Falta elegir dónde {guests === 1 ? 'duerme' : 'duermen'} {nightsText(sinResolver[0].nights)}.</span>
+                : left === 0
                 ? <>{ic('check', 15)}¡Listo! Todos tienen lugar.</>
                 : left > 0
                 ? `Falta ubicar a ${personas(left)}`
@@ -737,10 +768,13 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
           {noAlcanza && <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--c-B45309)', marginBottom: 8 }}>{noAlcanza}</div>}
           {placed === 0 && <div style={{ fontSize: 12, color: 'var(--mut)', marginBottom: 8 }}>Tocá la habitación que prefieran.</div>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {freeRooms.map((r, idx) => {
+            {[...freeRooms, ...parciales].map((r, idx) => {
+              const parcial = !r.free;
               const g = distFree[r.id] || 0;
               const isOpen = openRoom === r.id;
-              const canAdd = left > 0 || g > 0;
+              // La está usando otra habitación para completar sus noches: no se puede elegir entera
+              const tomada = !g && usos.some((u) => u.room === r.id);
+              const canAdd = (left > 0 && !tomada) || g > 0;
               const maxHere = Math.min(r.maxGuests, g + Math.max(0, left));
               return (
                 <div
@@ -780,6 +814,19 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                           const k = g || recG[r.id] || Math.min(Math.max(left, 1), r.maxGuests);
                           const pr = priceFor(r.id, k);
                           const late = lateOutOn(allRes, r.id, checkIn);
+                          if (parcial || tomada)
+                            return (
+                              <span style={{ display: 'block', fontSize: 12, marginTop: 2, lineHeight: 1.4 }}>
+                                {tomada ? (
+                                  <span style={{ color: 'var(--c-7C3AED)', fontWeight: 600 }}>Ya la usás para el cambio de habitación</span>
+                                ) : (
+                                  <>
+                                    <span style={{ color: 'var(--c-6D28D9)', fontWeight: 700 }}>Libre {n - r.busyNights.length} de {n} noches</span>
+                                    <span style={{ color: 'var(--ink-2)' }}> · {av.closed[r.id] ? 'cerrada' : 'ocupada'} {nightsText(r.busyNights)}</span>
+                                  </>
+                                )}
+                              </span>
+                            );
                           return (
                             <span style={{ display: 'block', fontSize: 11.5, marginTop: 2 }}>
                               {pr !== null && (
@@ -895,6 +942,62 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                       </span>
                     )}
                   </div>
+                  {g > 0 && parcial && (
+                    <div className="pop-in" style={{ padding: '0 12px 12px' }}>
+                      {huecos[r.id].map((h) => {
+                        const elegida = (covers[r.id] || {})[h.key];
+                        return (
+                          <div key={h.key} data-hueco={h.key} style={{ background: 'var(--card)', borderRadius: 'var(--r-field)', padding: '10px 12px', marginTop: 6 }}>
+                            <div style={{ fontSize: 13.5, color: 'var(--ink)', lineHeight: 1.4, marginBottom: h.options.length ? 8 : 0 }}>
+                              {cap1(nightsText(h.nights))} la {r.id.slice(1)} está {av.closed[r.id] ? 'cerrada' : 'ocupada'}.{' '}
+                              {h.options.length ? (
+                                <b>¿Dónde {g === 1 ? 'duerme' : 'duermen'} {h.nights.length === 1 ? 'esa noche' : 'esas noches'}?</b>
+                              ) : (
+                                <b style={{ color: 'var(--c-B45309)' }}>No queda otra habitación libre para {personas(g)}.</b>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              {h.options.map((id) => {
+                                const on = elegida === id;
+                                const it = mkItem(id, g, h.from, h.to, '', kidsFixed[distRooms.findIndex((x) => x.id === r.id)]);
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    className="tap"
+                                    aria-pressed={on}
+                                    onClick={() => setCovers((c) => ({ ...c, [r.id]: { ...(c[r.id] || {}), [h.key]: on ? '' : id } }))}
+                                    style={{
+                                      minHeight: 46,
+                                      padding: '7px 12px',
+                                      borderRadius: 'var(--r-field)',
+                                      border: 'none',
+                                      background: on ? 'var(--c-7C3AED)' : 'var(--c-F5F3FF)',
+                                      color: on ? '#fff' : 'var(--c-5B21B6)',
+                                      fontFamily: 'inherit',
+                                      fontSize: 14,
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      gap: 10,
+                                      textAlign: 'left',
+                                    }}
+                                  >
+                                    <span style={{ minWidth: 0 }}>
+                                      <b>{on && ic('tick', 15)}{id}</b>
+                                      <span style={{ fontSize: 12, opacity: 0.85 }}> · {ROOM_DESC[id]}</span>
+                                    </span>
+                                    <b style={{ whiteSpace: 'nowrap' }}>{it.total === null ? 'Sin precio' : currency(it.total)}</b>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   {!g && (
                     // Expansión suave al tocar la habitación
                     <div style={{ display: 'grid', gridTemplateRows: isOpen ? '1fr' : '0fr', transition: 'grid-template-rows .28s ease' }}>
@@ -958,14 +1061,14 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
             })}
           </div>
 
-          {busyRooms.length > 0 && (
+          {ocupadasSiempre.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
-              {busyRooms.map((r, idx) => (
+              {ocupadasSiempre.map((r, idx) => (
                 <div
                   key={r.id}
                   className="qt-in"
                   style={{
-                    animationDelay: `${(freeRooms.length + idx) * 60}ms`,
+                    animationDelay: `${(freeRooms.length + parciales.length + idx) * 60}ms`,
                     padding: '8px 14px',
                     borderRadius: 'var(--r-field)',
                     background: 'var(--inset)',
@@ -996,7 +1099,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                         <b>{it.room}</b> · {personas(it.guests)}
                         {it.nightsLabel && <span style={{ color: 'var(--c-7C3AED)', fontSize: 12 }}> · {it.nightsLabel}</span>}
                       </div>
-                      <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--ink)' }}>
+                      <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--ink)', whiteSpace: 'nowrap' }}>
                         {it.total === null ? 'Sin precio' : currency(it.total)}
                       </div>
                     </div>
@@ -1031,6 +1134,8 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                       ? 'Una de las habitaciones no tiene precio cargado en Tarifas para esas fechas.'
                       : left > 0
                       ? 'Cuando ubiques a todos, te muestro el total.'
+                      : sinResolver.length
+                      ? `Falta elegir dónde ${guests === 1 ? 'duerme' : 'duermen'} ${nightsText(sinResolver[0].nights)}.`
                       : 'Ajustá las habitaciones y te muestro el total.'}
                   </div>
                 )}
@@ -1122,8 +1227,10 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
           {done && onReserve && (
             <Step num={sinWhatsApp ? 5 : 6} title="Reservar">
               <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginBottom: 10, lineHeight: 1.45 }}>
-                {planActive
-                  ? `Se abren ${reserveQueue().length} reservas una tras otra (cambio de habitación), con los datos del huésped de la primera.`
+                {mudanzas.length && partes.length === 1
+                  ? `Abre un solo formulario con toda la estadía (${rutaText(mudanzas[0].tramos)}): un total y un solo cobro.`
+                  : mudanzas.length
+                  ? `Se abren ${reserveQueue().length} formularios, uno tras otro, con los datos del huésped del primero.`
                   : items.length > 1
                   ? `Abre el formulario como reserva de grupo, con las ${items.length} habitaciones, sus personas y tarifas cargadas.`
                   : 'Abre el formulario con fechas, habitación, personas y tarifa cargadas.'}
