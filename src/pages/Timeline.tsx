@@ -914,7 +914,7 @@ export function Timeline({
                     padding: it ? '10px 2px' : '5px 2px',
                     textAlign: 'center',
                     borderRight: '1px solid var(--line)',
-                    background: it ? 'var(--c-DBEAFE)' : on ? 'var(--c-DCFCE7)' : getCellBg(d),
+                    background: it ? 'var(--hoy-col)' : on ? 'var(--c-DCFCE7)' : getCellBg(d),
                     transition: 'background-color .3s ease',
                     pointerEvents: 'none',
                     position: it || on ? 'relative' : undefined,
@@ -1136,7 +1136,7 @@ export function Timeline({
                         sel && fmt(d) >= sel.a && fmt(d) <= sel.b
                           ? 'var(--c-DCFCE7)'
                           : fmt(d) === fmt(TODAY)
-                          ? 'var(--c-DBEAFE)'
+                          ? 'var(--hoy-col)'
                           : getCellBg(d),
                       transition: 'background-color .3s ease',
                       transitionDelay: sel && fmt(d) >= sel.a && fmt(d) <= sel.b ? `${diffDays(sel.a, fmt(d)) * 35}ms` : '0ms',
