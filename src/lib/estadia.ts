@@ -2,6 +2,7 @@
 // @ts-nocheck
 import { ROOMS } from './constants';
 import { nextDay, dayNum, mes } from './availability';
+import { diffDays } from './dates';
 
 // ── ESTADÍA CON CAMBIO DE HABITACIÓN ──────────────────────────────────────────
 // Un mismo huésped que duerme unas noches en una habitación y otras en otra. Por dentro es una
@@ -29,8 +30,9 @@ export const tramoFechas = (a, b) => {
 };
 
 // Para el huésped (WhatsApp): el recorrido, un renglón por tramo y sin números de habitación, que no conoce.
+// El monto va con sus noches ("8 noches, $8,420 en total") para que nadie lo lea como precio por noche.
 // La que ya usó no se vuelve a describir (Gian, 2 ene 2027):
-//   "• Del lun 18 al mar 19 de ene: vuelta a la misma habitación de cama queen, $990"
+//   "• Del lun 18 al mar 19 de ene: vuelta a la misma habitación de cama queen. 1 noche, $990"
 const camaCorta = (desc) => String(desc).split(' + ')[0];
 export const esVuelta = (items, i) => items.slice(0, i).some((x) => x.room === items[i].room);
 export const tramoHuesped = (items, i) => {
@@ -45,6 +47,10 @@ export const tramoHuesped = (items, i) => {
     : `cambio a habitación con ${desc}`;
   return `${fechas}: ${que}`;
 };
+// ¿Hay noches con distinta tarifa? (entre semana / fin de semana, promos): el mensaje lo aclara
+const porNoche = (it) => (Number(it.total) || 0) / diffDays(it.from, it.to);
+export const tarifaVaria = (items) =>
+  items.some((it, i) => (it.q && it.q.varied) || items.slice(0, i).some((x) => x.room === it.room && x.guests === it.guests && Math.abs(porNoche(x) - porNoche(it)) > 0.5));
 export const cambioHuesped = (cambios, guests) =>
   `${cambios > 1 ? 'Los días de cambio' : 'El día del cambio'}, salida 11 am y entrada 2 pm; ${guests === 1 ? 'te' : 'les'} guardamos el equipaje.`;
 

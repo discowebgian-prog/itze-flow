@@ -23,7 +23,7 @@ import {
   oneDay,
 } from '../lib/availability';
 import { quoteMessageEn } from '../lib/guestMessages';
-import { huecosDe, tramosDe, rutaText, tramoHuesped, cambioHuesped } from '../lib/estadia';
+import { huecosDe, tramosDe, rutaText, tramoHuesped, cambioHuesped, tarifaVaria } from '../lib/estadia';
 
 // ── COTIZAR (sin crear reserva) ───────────────────────────────────────────────
 // Se arma paso a paso: fechas → personas → en qué habitación va cada uno → cotización
@@ -60,6 +60,8 @@ export const HOSTEL_CAPACITY = ROOMS.reduce((s, r) => s + r.maxGuests, 0);
 // viajes: cada parte con cambio de habitación, con sus tramos en orden (un renglón por tramo, ver tramoHuesped)
 export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo = null, viajes = [] }) {
   const n = diffDays(checkIn, checkOut);
+  // Los montos dicen de cuántas noches son: solos parecían el precio por noche (Gian, 2 ene 2027)
+  const porLas = n > 1 ? ` por las ${n} noches` : '';
   // Sin saludo: es un insert en una charla que ya empezó
   const lines = [`Para ${personas(guests)}, ${entradaSalida(checkIn, checkOut)} (${noches(n)}):`];
   // Habitaciones iguales (mismas camas, personas y precio) van en una línea: "• 2 habitaciones con … c/u"
@@ -73,21 +75,22 @@ export function quoteMessage({ checkIn, checkOut, guests, items, total, sinCargo
   groups.forEach(({ it, count }) =>
     lines.push(
       count === 1
-        ? `• Habitación con ${it.desc} (${personas(it.guests)}): ${msgMoney(it.total)}`
-        : `• ${count} habitaciones con ${it.desc} (${personas(it.guests)} c/u): ${msgMoney(it.total)} c/u`
+        ? `• Habitación con ${it.desc} (${personas(it.guests)}): ${msgMoney(it.total)}${porLas}`
+        : `• ${count} habitaciones con ${it.desc} (${personas(it.guests)} c/u): ${msgMoney(it.total)} c/u${porLas}`
     )
   );
   viajes.forEach((v) =>
-    v.forEach((it, i) => lines.push(`• ${tramoHuesped(v, i)}${!i && it.guests !== guests ? ` (${personas(it.guests)})` : ''}, ${msgMoney(it.total)}`))
+    v.forEach((it, i) => lines.push(`• ${tramoHuesped(v, i)}${!i && it.guests !== guests ? ` (${personas(it.guests)})` : ''}. ${noches(diffDays(it.from, it.to))}, ${msgMoney(it.total)}${diffDays(it.from, it.to) > 1 ? ' en total' : ''}`))
   );
   const gratis = sinCargoText(sinCargo || {});
   if (gratis) lines.push(`Incluye ${gratis}.`);
   if (viajes.length) lines.push(cambioHuesped(Math.max(...viajes.map((v) => v.length - 1)), guests));
   if (items.length > 1 || guests > 1) {
-    lines.push(`Total: ${msgMoney(total)}${guests > 1 ? ` (${msgMoney(total / guests)} por persona)` : ''}`);
-    lines.push(`Promedio por persona por noche: ${msgMoney(total / guests / n)}`);
-  } else {
-    lines.push(`Promedio por noche: ${msgMoney(total / n)}`);
+    lines.push(`*Total${porLas}: ${msgMoney(total)}*${guests > 1 ? ` (${msgMoney(total / guests)} por persona)` : ''}`);
+  }
+  if (n > 1 || guests > 1) {
+    const varia = tarifaVaria(items) ? ' (la tarifa varía según el día)' : '';
+    lines.push(`Promedio ${guests > 1 ? 'por persona ' : ''}por noche: ${msgMoney(total / guests / n)}${varia}`);
   }
   return lines.join('\n');
 }
@@ -1195,7 +1198,7 @@ export function Quoter({ allRes = [], tarifas = [], onReserve, onClose, initialI
                   color: 'var(--c-14532D)',
                 }}
               >
-                {msg}
+                {msg.split('*').map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <button
